@@ -2,8 +2,10 @@
 
 Two modes:
 - sidecar: the original is never opened for writing. Values go into photo.jpg.xmp beside it.
-- in-file: the original is copied to the backup folder first, then ExifTool rewrites only
-  its metadata. The picture data stays byte for byte the same.
+- in-file: ExifTool writes a new file with the new metadata; once every value reads back from
+  it, the journal keeps the bytes that differ (the old metadata, usually a few kilobytes) and the
+  new file replaces the original. No copy of the original is kept. The picture data stays byte
+  for byte the same, and undo rebuilds the original exactly from those bytes.
 
 plan() is the dry run: it says what would change in each file and touches nothing.
 apply() writes, reads every value back, and journals each file before moving on.
@@ -231,26 +233,94 @@ def compare(fp, it):
     return probs
 
 
-def backup_dir():
-    d = tools.app_data() / "backups"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+CHUNK = 1 << 20
+
+
+def _first_difference(x, y):
+    """Index of the first byte where x and y differ, within their common length."""
+    n = min(len(x), len(y))
+    lo = 0
+    step = 4096
+    while lo < n and x[lo:lo + step] == y[lo:lo + step]:
+        lo += step
+    lo = min(lo, n)
+    while lo < n and x[lo] == y[lo]:
+        lo += 1
+    return lo
+
+
+def changed_span(old, new):
+    """(prefix, suffix): how many bytes the two files share at their start and at their end.
+    ExifTool changes metadata only, so what lies between is small: the old metadata."""
+    so, sn = Path(old).stat().st_size, Path(new).stat().st_size
+    limit = min(so, sn)
+    pre = 0
+    with open(old, "rb") as a, open(new, "rb") as b:
+        while pre < limit:
+            x, y = a.read(CHUNK), b.read(CHUNK)
+            if x == y and x:
+                pre += len(x)
+                continue
+            pre += _first_difference(x, y)
+            break
+        pre = min(pre, limit)
+        suf = 0
+        room = limit - pre
+        while suf < room:
+            n = min(CHUNK, room - suf)
+            a.seek(so - suf - n)
+            b.seek(sn - suf - n)
+            x, y = a.read(n), b.read(n)
+            if x == y:
+                suf += n
+                continue
+            suf += _first_difference(x[::-1], y[::-1])
+            break
+    return pre, suf
+
+
+def _read_range(path, start, end):
+    with open(path, "rb") as f:
+        f.seek(start)
+        return f.read(end - start)
+
+
+def _rebuild(current, keep_start, keep_end, patch):
+    """The file as it was: the current file's unchanged start and end around the old bytes.
+    Written to a temporary file next to it, then swapped in."""
+    current = Path(current)
+    size = current.stat().st_size
+    tmp = current.with_name(current.stem + ".shottag-undo" + current.suffix)
+    with open(current, "rb") as src, open(tmp, "wb") as out:
+        left = keep_start
+        while left:
+            chunk = src.read(min(CHUNK, left))
+            out.write(chunk)
+            left -= len(chunk)
+        out.write(patch)
+        src.seek(size - keep_end)
+        while True:
+            chunk = src.read(CHUNK)
+            if not chunk:
+                break
+            out.write(chunk)
+    return tmp
 
 
 def _copy_exact(src, dst):
+    """Used only to undo entries written by ShotTag 0.1 betas, which kept a backup copy."""
     tmp = Path(str(dst) + ".shottag-tmp")
     shutil.copy2(src, tmp)
     os.replace(tmp, dst)
 
 
-def apply(plans, journal=None, et=None, root="", progress=None, size_of=None, backups=None):
+def apply(plans, journal=None, et=None, root="", progress=None, size_of=None):
     """Writes every possible plan. Returns the batch id. Each FilePlan gets .message."""
     journal = journal or journal_mod.Journal()
     own = et is None
     et = et or exif.ExifTool()
     mode = plans[0].mode if plans else SIDECAR
     batch = journal.new_batch(mode, root)
-    bdir = Path(backups or backup_dir()) / f"batch{batch:05d}"
     try:
         for i, fp in enumerate(plans):
             if progress:
@@ -259,7 +329,7 @@ def apply(plans, journal=None, et=None, root="", progress=None, size_of=None, ba
                 journal.add(batch, path=str(fp.path), target="", mode=fp.mode, status="impossible",
                             message=fp.message, changes=fp.changes)
                 continue
-            _apply_one(fp, journal, et, batch, bdir, size_of)
+            _apply_one(fp, journal, et, batch, size_of)
             for p in fp.proposals:
                 p.status = "written" if fp.message.startswith("Written") else "failed"
                 p.result = fp.message
@@ -269,7 +339,7 @@ def apply(plans, journal=None, et=None, root="", progress=None, size_of=None, ba
     return batch
 
 
-def _apply_one(fp, journal, et, batch, bdir, size_of):
+def _apply_one(fp, journal, et, batch, size_of):
     target = fp.target
     w, h = size_of(fp.path) if size_of else (0, 0)
     args = assignments(fp, w, h)
@@ -303,33 +373,43 @@ def _apply_one(fp, journal, et, batch, bdir, size_of):
         fp.message, fp.message_args = "Written in the sidecar {name}.", dict(name=target.name)
         journal.add(batch, status="written", after_hash=sha256(target), message=fp.message, **entry)
         return
-    # In-file: backup first, checked by hash
+    # In-file: ExifTool writes a new file next to the original; it is read back and checked, the
+    # journal keeps the bytes that differ (the old metadata), then the new file replaces the original.
+    # No copy of the original is kept.
     before = sha256(fp.path)
-    bdir.mkdir(parents=True, exist_ok=True)
-    backup = bdir / f"{len(list(bdir.iterdir())):06d}_{fp.path.name}"
-    shutil.copy2(fp.path, backup)
-    if sha256(backup) != before:
-        fp.message, fp.message_args = "Failed, file restored: {error}", dict(error="backup copy differs")
-        journal.add(batch, status="failed", message="backup copy differs", existed=1, before_hash=before, **entry)
-        return
-    entry.update(existed=1, before_hash=before, backup=str(backup))
+    new = fp.path.with_name(fp.path.stem + ".shottag-new" + fp.path.suffix)
+    new.unlink(missing_ok=True)
+    entry.update(existed=1, before_hash=before)
+    eid = None
     try:
-        et.write(fp.path, args, extra)
-        probs = compare(fp, read_back(et, fp.path, fp.kind))
+        out, err = et.execute("-o", str(new), "-P", *extra, *args, str(fp.path))
+        if not new.exists():
+            raise exif.ExifToolError((err or out).strip() or "ExifTool did not write the file")
+        if exif.refused(err):
+            raise exif.ExifToolError("; ".join(exif.refused(err)))
+        probs = compare(fp, read_back(et, new, fp.kind))
         if probs:
             raise exif.ExifToolError("; ".join(probs))
+        if sha256(fp.path) != before:
+            raise exif.ExifToolError("the file changed while it was being written")
+        pre, suf = changed_span(fp.path, new)
+        patch = _read_range(fp.path, pre, fp.path.stat().st_size - suf)
+        # On disk in the journal before the original is touched
+        eid = journal.add(batch, status="writing", after_hash=sha256(new), patch=patch, keep_start=pre,
+                          keep_end=suf, message="", **entry)
+        os.replace(new, fp.path)
     except Exception as e:
-        try:
-            _copy_exact(backup, fp.path)
-            ok = sha256(fp.path) == before
-        except OSError:
-            ok = False
+        new.unlink(missing_ok=True)
+        ok = hash_or_none(fp.path) == before
         fp.message = "Failed, file restored: {error}" if ok else "Failed and the file could NOT be restored: {error}"
         fp.message_args = dict(error=str(e))
-        journal.add(batch, status="failed", message=str(e), **entry)
+        if eid:
+            journal.update(eid, status="failed", message=str(e))
+        else:
+            journal.add(batch, status="failed", message=str(e), **entry)
         return
     fp.message, fp.message_args = "Written in the file.", {}
-    journal.add(batch, status="written", after_hash=sha256(fp.path), message=fp.message, **entry)
+    journal.update(eid, status="written", message=fp.message)
 
 
 def undo(batch, journal=None):
@@ -348,6 +428,13 @@ def undo(batch, journal=None):
                 target.write_bytes(e["before_blob"])
             else:
                 target.unlink()
+        elif e.get("patch") is not None:
+            tmp = _rebuild(target, e["keep_start"], e["keep_end"], e["patch"])
+            if sha256(tmp) != e["before_hash"]:
+                tmp.unlink(missing_ok=True)
+                out.append((e["path"], "Not restored: the restored file does not match the original's hash."))
+                continue
+            os.replace(tmp, target)
         else:
             b = Path(e["backup"] or "")
             if not b.is_file() or sha256(b) != e["before_hash"]:

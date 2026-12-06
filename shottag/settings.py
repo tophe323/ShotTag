@@ -10,12 +10,11 @@ CHOICES = {
 }
 DEFAULTS = {
     "language": "fr",
-    "mode": "infile",      # in the photo itself, after a backup copy: what other programs read first
+    "mode": "infile",      # in the photo itself: what other programs read first
     "place_ai": "gemini",
     "gemini_model": "gemini-3.5-flash-lite",
     "claude_model": "claude-haiku-5-5",
     "last_folder": "",
-    "backup_folder": "",
     "skip_welcome": False,
 }
 

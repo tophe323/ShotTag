@@ -28,8 +28,9 @@ have seen the list and said yes.
 
 You choose one of two ways:
 
-- **In the file** (default), after a copy of the original is kept in the backup folder. Only the
-  metadata changes; the picture data stays byte for byte the same. Programs that never look for
+- **In the file** (default). Only the metadata changes; the picture data stays byte for byte the
+  same. No copy of your photos is made: the journal keeps only the old metadata (about 1% of a
+  photo, less for a video), which is enough for Undo to rebuild each file exactly. Programs that never look for
   a sidecar still see the values: Windows Explorer shows the date, the position and the stars.
 - **Beside each file**: `photo.jpg.xmp`, read by digiKam, darktable, Immich and others.
   The photo itself is never opened for writing. Use this for camera RAW files, and for videos

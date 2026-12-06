@@ -1,5 +1,6 @@
 """The journal: every change ShotTag writes, with the old value, the file's hash before and
-after, and what is needed to put it back (the sidecar's old bytes, or a backup copy).
+after, and what is needed to put it back: the sidecar's old bytes, or for a file written in
+place only the bytes that changed (its old metadata), never a copy of the whole file.
 SQLite; each entry is on disk before the next file is touched."""
 import datetime as dt, json, sqlite3
 from pathlib import Path
@@ -12,6 +13,8 @@ CREATE TABLE IF NOT EXISTS entries (
   before_hash TEXT, after_hash TEXT, media_hash TEXT, before_blob BLOB, backup TEXT,
   changes TEXT, status TEXT, message TEXT, time TEXT, undone TEXT);
 """
+# Columns added since the first version, added to older journals when they are opened
+LATER_COLUMNS = {"patch": "BLOB", "keep_start": "INTEGER", "keep_end": "INTEGER"}
 
 
 def now():
@@ -23,6 +26,10 @@ class Journal:
         self.path = Path(path or tools.app_data() / "journal.sqlite")
         self.db = sqlite3.connect(self.path, isolation_level=None)
         self.db.executescript(SCHEMA)
+        have = {r[1] for r in self.db.execute("PRAGMA table_info(entries)")}
+        for col, kind in LATER_COLUMNS.items():
+            if col not in have:
+                self.db.execute(f"ALTER TABLE entries ADD COLUMN {col} {kind}")
 
     def close(self):
         self.db.close()
@@ -36,6 +43,10 @@ class Journal:
         cols = ",".join(e)
         return self.db.execute(f"INSERT INTO entries (batch,{cols}) VALUES (?{',?' * len(e)})",
                                (batch, *e.values())).lastrowid
+
+    def update(self, entry_id, **fields):
+        sets = ",".join(f"{k}=?" for k in fields)
+        self.db.execute(f"UPDATE entries SET {sets} WHERE id=?", (*fields.values(), entry_id))
 
     def entries(self, batch=None):
         q = "SELECT * FROM entries" + (" WHERE batch=?" if batch else "") + " ORDER BY id"

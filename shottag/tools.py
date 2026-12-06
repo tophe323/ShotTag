@@ -30,7 +30,7 @@ def run(cmd, **kw):
 
 
 def app_data():
-    """Where ShotTag keeps its database, journal and backups. SHOTTAG_DATA overrides it (tests)."""
+    """Where ShotTag keeps its settings, journal and faces database. SHOTTAG_DATA overrides it (tests)."""
     root = os.environ.get("SHOTTAG_DATA") or os.path.join(os.environ.get("LOCALAPPDATA", str(Path.home())), "ShotTag")
     p = Path(root)
     p.mkdir(parents=True, exist_ok=True)
