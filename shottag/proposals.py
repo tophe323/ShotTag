@@ -1,0 +1,87 @@
+"""Proposals: one suggested change to one file, waiting for the user's yes or no.
+Nothing here writes to a file."""
+import datetime as dt
+from dataclasses import dataclass, field
+from . import config, folderdate
+from .i18n import N_
+from .scan import parse_date
+
+# Fields a proposal can change
+DATE, GPS, PEOPLE, FAVOURITE, REGIONS = "date", "gps", "people", "favourite", "regions"
+
+# Why a date is proposed. Stored in English, translated when shown.
+WHY = {
+    "missing": N_("The file has no date."),
+    "camera_default": N_("The camera's clock was never set ({old})."),
+    "outside": N_("The file says {old}, outside the folder's dates."),
+    "folder_place": N_("From the folder name “{text}”."),
+    "scenery": N_("Recognised from the scenery by {ai}."),
+    "takeout": N_("From Google Takeout."),
+    "face": N_("Face matches {name} ({score} %)."),
+}
+
+
+@dataclass
+class Proposal:
+    path: str
+    field: str
+    new: object
+    old: object = None
+    why: str = ""                 # key of WHY
+    why_args: dict = field(default_factory=dict)
+    group: str = ""               # the folder, for "accept the whole folder"
+    person: str = ""              # for face proposals: "accept everything for this person"
+    status: str = "pending"       # pending, accepted, rejected, written, failed
+    result: str = ""              # what happened when written
+    result_args: dict = field(default_factory=dict)
+    id: int = 0
+
+
+def proposed_date(fd, current):
+    """The date to write: the folder's first day, keeping the time of day the file had."""
+    t = current.time() if current else dt.time(12, 0, 0)
+    day = fd.start
+    if current and fd.precision in ("month", "months", "season", "year", "years", "decade", "days"):
+        # Keep the day of the month when it fits inside the folder's span
+        try:
+            cand = dt.date(fd.start.year, fd.start.month, current.day)
+            if fd.precision != "decade" and fd.contains(cand):
+                day = cand
+        except ValueError:
+            pass
+    return dt.datetime.combine(day, t).strftime("%Y:%m:%d %H:%M:%S")
+
+
+def date_problem(fd, item_date):
+    """None when the date fits the folder; else the reason key."""
+    cur = parse_date(item_date)
+    if not cur:
+        return "missing"
+    if cur.strftime("%Y:%m:%d") in config.CAMERA_DEFAULT_DATES or cur.year < 1826:
+        return "camera_default"
+    slack = dt.timedelta(days=1)
+    if fd.start - slack <= cur.date() <= fd.end + slack:
+        return None
+    return "outside"
+
+
+def propose_dates(items):
+    out = []
+    for it in items:
+        fd, _place, where = folderdate.for_path(it.rel_dirs)
+        if not fd:
+            continue
+        why = date_problem(fd, it.date)
+        if not why:
+            continue
+        cur = parse_date(it.date) if why == "outside" else None
+        new = proposed_date(fd, cur)
+        out.append(Proposal(str(it.path), DATE, new, it.date, why,
+                            dict(old=it.date or "", folder=where, text=fd.text), group=it.folder))
+    return out
+
+
+def number(proposals):
+    for i, p in enumerate(proposals, 1):
+        p.id = i
+    return proposals

@@ -1,0 +1,320 @@
+"""Turns accepted proposals into writes, and puts them back.
+
+Two modes:
+- sidecar: the original is never opened for writing. Values go into photo.jpg.xmp beside it.
+- in-file: the original is copied to the backup folder first, then ExifTool rewrites only
+  its metadata. The picture data stays byte for byte the same.
+
+plan() is the dry run: it says what would change in each file and touches nothing.
+apply() writes, reads every value back, and journals each file before moving on.
+undo() restores each file of a batch and checks the result by hash."""
+import hashlib, os, shutil
+from dataclasses import dataclass, field
+from pathlib import Path
+from . import config, exif, journal as journal_mod, tools
+from .i18n import N_
+from .proposals import DATE, GPS, PEOPLE, FAVOURITE, REGIONS
+from .scan import kind_of, sidecar_of
+
+SIDECAR, INFILE = "sidecar", "infile"
+
+# Results, stored in English and translated when shown
+MESSAGES = [N_(t) for t in (
+    "Written in the file.",
+    "Written in the sidecar {name}.",
+    "Not possible: a {ext} file cannot store this. Nothing was written.",
+    "Failed, file restored: {error}",
+    "Failed and the file could NOT be restored: {error}",
+    "Read back different from what was written: {problems}",
+    "Restored.",
+    "Not restored: the file changed after ShotTag wrote it.",
+    "Not restored: its backup is missing or damaged.",
+    "Not restored: the restored file does not match the original's hash.",
+)]
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def hash_or_none(path):
+    return sha256(path) if Path(path).exists() else None
+
+
+@dataclass
+class FilePlan:
+    path: Path
+    mode: str
+    kind: str
+    changes: list = field(default_factory=list)       # [(field, old, new)]
+    proposals: list = field(default_factory=list)
+    possible: bool = True
+    message: str = ""
+    message_args: dict = field(default_factory=dict)
+
+    @property
+    def target(self):
+        return sidecar_of(self.path) if self.mode == SIDECAR else self.path
+
+
+def can_hold(path, mode):
+    ext = Path(path).suffix.lower()
+    if mode == SIDECAR:
+        return True
+    return ext in config.PHOTO_WRITABLE or ext in config.VIDEO_WRITABLE
+
+
+def _merge_regions(existing, new):
+    out = [dict(r) for r in existing]
+    for r in new:
+        if not any(o.get("name") == r["name"] and abs(o["x"] - r["x"]) < 0.02 and abs(o["y"] - r["y"]) < 0.02 for o in out):
+            out.append(dict(r))
+    return out
+
+
+def plan(proposals, items, mode):
+    """Dry run. proposals: accepted Proposal objects. items: {path: Item}. Returns FilePlans."""
+    by_file = {}
+    for p in proposals:
+        by_file.setdefault(p.path, []).append(p)
+    plans = []
+    for path, props in by_file.items():
+        it = items.get(path)
+        fp = FilePlan(Path(path), mode, kind_of(path), proposals=props)
+        if not can_hold(path, mode):
+            fp.possible = False
+            fp.message = "Not possible: a {ext} file cannot store this. Nothing was written."
+            fp.message_args = dict(ext=Path(path).suffix.upper().lstrip("."))
+        merged = {}
+        for p in props:
+            if p.field == PEOPLE:
+                merged.setdefault(PEOPLE, list(it.people if it else []))
+                for n in (p.new if isinstance(p.new, list) else [p.new]):
+                    if n not in merged[PEOPLE]:
+                        merged[PEOPLE].append(n)
+            elif p.field == REGIONS:
+                merged[REGIONS] = _merge_regions(merged.get(REGIONS, it.regions if it else []),
+                                                 p.new if isinstance(p.new, list) else [p.new])
+                names = merged.setdefault(PEOPLE, list(it.people if it else []))
+                for r in (p.new if isinstance(p.new, list) else [p.new]):
+                    if r["name"] not in names:
+                        names.append(r["name"])
+            else:
+                merged[p.field] = p.new
+        old = {DATE: it.date if it else None, GPS: list(it.gps) if it and it.gps else None,
+               PEOPLE: it.people if it else [], FAVOURITE: bool(it and it.rating >= config.FAVOURITE_RATING),
+               REGIONS: it.regions if it else []}
+        for f, v in merged.items():
+            fp.changes.append((f, old.get(f), v))
+        plans.append(fp)
+    return plans
+
+
+def _esc(s):
+    """ExifTool structure value escaping."""
+    s = str(s)
+    for c in "|,]}[{":
+        s = s.replace(c, "|" + c)
+    return s
+
+
+def _regions_value(regions, width, height):
+    rl = ",".join("{Area={X=%.6f,Y=%.6f,W=%.6f,H=%.6f,Unit=normalized},Name=%s,Type=Face}"
+                  % (r["x"], r["y"], r["w"], r["h"], _esc(r["name"])) for r in regions)
+    dims = "AppliedToDimensions={W=%d,H=%d,Unit=pixel}," % (width, height) if width and height else ""
+    return "{%sRegionList=[%s]}" % (dims, rl)
+
+
+def assignments(fp, width=0, height=0):
+    """ExifTool arguments for one file plan."""
+    ext = fp.path.suffix.lower()
+    side = fp.mode == SIDECAR
+    video = fp.kind == "video"
+    xmp_only = side or ext == ".gif"
+    a = []
+    for f, _old, new in fp.changes:
+        if f == DATE:
+            if xmp_only:
+                a += [f"-XMP-exif:DateTimeOriginal={new}", f"-XMP-photoshop:DateCreated={new}", f"-XMP-xmp:CreateDate={new}"]
+            elif video:
+                a += [f"-QuickTime:CreateDate={new}", f"-Keys:CreationDate={new}"]
+            else:
+                a += [f"-EXIF:DateTimeOriginal={new}", f"-EXIF:CreateDate={new}"]
+        elif f == GPS:
+            lat, lon = float(new[0]), float(new[1])
+            if xmp_only:
+                a += [f"-XMP-exif:GPSLatitude={lat:.7f}", f"-XMP-exif:GPSLongitude={lon:.7f}"]
+            elif video:
+                a += [f"-Keys:GPSCoordinates={lat:.7f} {lon:.7f} 0", f"-UserData:GPSCoordinates={lat:.7f} {lon:.7f}"]
+            else:
+                a += [f"-EXIF:GPSLatitude={abs(lat):.7f}", f"-EXIF:GPSLatitudeRef={'N' if lat >= 0 else 'S'}",
+                      f"-EXIF:GPSLongitude={abs(lon):.7f}", f"-EXIF:GPSLongitudeRef={'E' if lon >= 0 else 'W'}"]
+        elif f == FAVOURITE:
+            a.append(f"-XMP-xmp:Rating={config.FAVOURITE_RATING if new else 0}")
+        elif f == PEOPLE:
+            a += [f"-XMP-iptcExt:PersonInImage={n}" for n in new] or ["-XMP-iptcExt:PersonInImage="]
+        elif f == REGIONS:
+            a.append("-XMP-mwg-rs:RegionInfo=" + _regions_value(new, width, height))
+    return a
+
+
+def read_back(et, target, kind):
+    extra = ("-api", "QuickTimeUTC") if kind == "video" else ()
+    from .config import READ_TAGS
+    from .scan import Item, apply_meta
+    it = Item(Path(target), (), kind)
+    for m in et.read([target], READ_TAGS, extra=extra):
+        apply_meta(it, m)
+    return it
+
+
+def compare(fp, it):
+    """Problems between what the plan wrote and what reads back (English)."""
+    probs = []
+    for f, _old, new in fp.changes:
+        if f == DATE and (it.date or "")[:19] != new[:19]:
+            probs.append(f"date {it.date} != {new}")
+        elif f == GPS and (not it.gps or abs(it.gps[0] - new[0]) > 1e-5 or abs(it.gps[1] - new[1]) > 1e-5):
+            probs.append(f"gps {it.gps} != {new}")
+        elif f == FAVOURITE and (it.rating >= config.FAVOURITE_RATING) != bool(new):
+            probs.append(f"rating {it.rating}")
+        elif f == PEOPLE and sorted(it.people) != sorted(new):
+            probs.append(f"people {it.people} != {new}")
+        elif f == REGIONS and sorted(r["name"] for r in it.regions) != sorted(r["name"] for r in new):
+            probs.append("regions")
+    return probs
+
+
+def backup_dir():
+    d = tools.app_data() / "backups"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _copy_exact(src, dst):
+    tmp = Path(str(dst) + ".shottag-tmp")
+    shutil.copy2(src, tmp)
+    os.replace(tmp, dst)
+
+
+def apply(plans, journal=None, et=None, root="", progress=None, size_of=None, backups=None):
+    """Writes every possible plan. Returns the batch id. Each FilePlan gets .message."""
+    journal = journal or journal_mod.Journal()
+    own = et is None
+    et = et or exif.ExifTool()
+    mode = plans[0].mode if plans else SIDECAR
+    batch = journal.new_batch(mode, root)
+    bdir = Path(backups or backup_dir()) / f"batch{batch:05d}"
+    try:
+        for i, fp in enumerate(plans):
+            if progress:
+                progress(i, len(plans))
+            if not fp.possible:
+                journal.add(batch, path=str(fp.path), target="", mode=fp.mode, status="impossible",
+                            message=fp.message, changes=fp.changes)
+                continue
+            _apply_one(fp, journal, et, batch, bdir, size_of)
+            for p in fp.proposals:
+                p.status = "written" if fp.message.startswith("Written") else "failed"
+                p.result = fp.message
+    finally:
+        if own:
+            et.close()
+    return batch
+
+
+def _apply_one(fp, journal, et, batch, bdir, size_of):
+    target = fp.target
+    w, h = size_of(fp.path) if size_of else (0, 0)
+    args = assignments(fp, w, h)
+    extra = ("-api", "QuickTimeUTC") if fp.kind == "video" else ()
+    entry = dict(path=str(fp.path), target=str(target), mode=fp.mode, changes=fp.changes)
+    if fp.mode == SIDECAR:
+        existed = target.exists()
+        blob = target.read_bytes() if existed else None
+        entry.update(existed=int(existed), before_blob=blob, before_hash=hash_or_none(target),
+                     media_hash=sha256(fp.path))
+        try:
+            if existed:
+                et.write(target, args, extra)
+            else:
+                out, err = et.execute("-o", str(target), *extra, *args)
+                if not target.exists():
+                    raise exif.ExifToolError(err.strip() or out.strip() or "sidecar not created")
+            probs = compare(fp, read_back(et, target, fp.kind))
+            if probs:
+                raise exif.ExifToolError("; ".join(probs))
+        except Exception as e:      # put the sidecar back as it was
+            if existed:
+                target.write_bytes(blob)
+            else:
+                target.unlink(missing_ok=True)
+            fp.message, fp.message_args = "Failed, file restored: {error}", dict(error=str(e))
+            journal.add(batch, status="failed", message=str(e), **entry)
+            return
+        fp.message, fp.message_args = "Written in the sidecar {name}.", dict(name=target.name)
+        journal.add(batch, status="written", after_hash=sha256(target), message=fp.message, **entry)
+        return
+    # In-file: backup first, checked by hash
+    before = sha256(fp.path)
+    bdir.mkdir(parents=True, exist_ok=True)
+    backup = bdir / f"{len(list(bdir.iterdir())):06d}_{fp.path.name}"
+    shutil.copy2(fp.path, backup)
+    if sha256(backup) != before:
+        fp.message, fp.message_args = "Failed, file restored: {error}", dict(error="backup copy differs")
+        journal.add(batch, status="failed", message="backup copy differs", existed=1, before_hash=before, **entry)
+        return
+    entry.update(existed=1, before_hash=before, backup=str(backup))
+    try:
+        et.write(fp.path, args, extra)
+        probs = compare(fp, read_back(et, fp.path, fp.kind))
+        if probs:
+            raise exif.ExifToolError("; ".join(probs))
+    except Exception as e:
+        try:
+            _copy_exact(backup, fp.path)
+            ok = sha256(fp.path) == before
+        except OSError:
+            ok = False
+        fp.message = "Failed, file restored: {error}" if ok else "Failed and the file could NOT be restored: {error}"
+        fp.message_args = dict(error=str(e))
+        journal.add(batch, status="failed", message=str(e), **entry)
+        return
+    fp.message, fp.message_args = "Written in the file.", {}
+    journal.add(batch, status="written", after_hash=sha256(fp.path), message=fp.message, **entry)
+
+
+def undo(batch, journal=None):
+    """Restores every written file of a batch, newest first. Returns [(path, message)]."""
+    journal = journal or journal_mod.Journal()
+    out = []
+    for e in reversed(journal.entries(batch)):
+        if e["status"] != "written" or e["undone"]:
+            continue
+        target = Path(e["target"])
+        if hash_or_none(target) != e["after_hash"]:
+            out.append((e["path"], "Not restored: the file changed after ShotTag wrote it."))
+            continue
+        if e["mode"] == SIDECAR:
+            if e["existed"]:
+                target.write_bytes(e["before_blob"])
+            else:
+                target.unlink()
+        else:
+            b = Path(e["backup"] or "")
+            if not b.is_file() or sha256(b) != e["before_hash"]:
+                out.append((e["path"], "Not restored: its backup is missing or damaged."))
+                continue
+            _copy_exact(b, target)
+        if hash_or_none(target) != e["before_hash"]:
+            out.append((e["path"], "Not restored: the restored file does not match the original's hash."))
+            continue
+        journal.mark_undone(e["id"])
+        out.append((e["path"], "Restored."))
+    if all(m == "Restored." for _, m in out):
+        journal.mark_batch_undone(batch)
+    return out

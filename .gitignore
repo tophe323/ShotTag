@@ -1,0 +1,46 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Build output
+build/
+dist/
+*.spec
+
+# Downloaded by setup_dev.bat (programs, models, place names, LFW)
+vendor/
+
+# Personal photos and videos: never commit them
+tests/real_samples/*
+!tests/real_samples/README.md
+*.jpg
+*.JPG
+*.jpeg
+*.JPEG
+*.png
+*.PNG
+*.heic
+*.HEIC
+*.tif
+*.tiff
+*.webp
+*.mp4
+*.MP4
+*.mov
+*.MOV
+*.avi
+*.AVI
+*.mts
+*.MTS
+*.m2ts
+*.3gp
+*.xmp
+*.dng
+*.cr2
+*.nef
+*.arw
+
+# Written by each local run of the check
+docs/.last_check.xml
+docs/check_history.md

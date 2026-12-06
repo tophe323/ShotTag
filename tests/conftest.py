@@ -1,0 +1,23 @@
+import os, sys
+from pathlib import Path
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+
+@pytest.fixture(autouse=True)
+def own_data_folder(tmp_path, monkeypatch):
+    """Each test gets its own journal, backups and settings, never the user's."""
+    d = tmp_path / "appdata"
+    d.mkdir()
+    monkeypatch.setenv("SHOTTAG_DATA", str(d))
+    return d
+
+
+@pytest.fixture(scope="session")
+def qapp_instance():
+    from PySide6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
