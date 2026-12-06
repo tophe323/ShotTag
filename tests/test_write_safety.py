@@ -138,7 +138,29 @@ def test_journal_keeps_old_values(tmp_path):
         ch = {c[0]: c for c in e["changes"]}
         assert ch[P.DATE][1] == "2015:03:01 10:00:00" and ch[P.DATE][2] == "1987:07:14 15:30:00"
         assert e["before_hash"] and e["after_hash"] and e["before_hash"] != e["after_hash"]
-        assert Path(e["backup"]).is_file() and sha256(e["backup"]) == e["before_hash"]
+        # no copy of the original: the journal keeps only the bytes that differ
+        assert e["backup"] is None and e["patch"] is not None
+        assert len(e["patch"]) < Path(e["path"]).stat().st_size
+
+
+def test_no_copy_of_the_original_is_kept(tmp_path):
+    """In-file writing keeps no backup copy anywhere: only the old metadata, a small part of
+    a full-size photo, is in the journal. Undo still gives the file back exactly."""
+    import os
+    from shottag import tools
+    src = make_photo(tmp_path / "lib" / "big.jpg", w=2400, h=1600, date="2015:03:01 10:00:00")
+    before = sha256(src)
+    items, plans, batch, j = write_all(tmp_path / "lib", writer.INFILE)
+    assert plans[0].message == "Written in the file."
+    data = tools.app_data()
+    copies = [p for p in data.rglob("*") if p.is_file() and p.stat().st_size >= src.stat().st_size // 2]
+    assert copies == [], copies                                   # nothing near the photo's size
+    assert not any(sha256(p) == before for p in data.rglob("*") if p.is_file())
+    assert not list(src.parent.glob("*.shottag-*"))               # no temporary file left beside it
+    e = j.entries(batch)[0]
+    assert len(e["patch"]) < src.stat().st_size // 20, len(e["patch"])
+    assert all(m == "Restored." for _, m in writer.undo(batch, j))
+    assert sha256(src) == before
 
 
 def test_failed_write_restores_the_file(tmp_path):

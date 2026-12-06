@@ -34,8 +34,9 @@ Each run is added to `docs/check_history.md`.
 
 - **Do not weaken the check.** The face model stays at 99% or more on LFW, on the GPU, at the
   app's own threshold. Reading 10,000 files stays under 5 minutes.
-- **Never damage an original.** Sidecar mode never opens it for writing. In-file mode keeps a
-  backup first, and the picture data must stay byte for byte the same.
+- **Never damage an original.** Sidecar mode never opens it for writing. In-file mode checks every
+  value in a new file before it replaces the original, keeps the old metadata bytes for undo
+  (no copy of the file), and the picture data must stay byte for byte the same.
 - **Nothing is written without confirmation, nothing is sent before the cost is shown.**
 - **Faces never leave the computer.**
 - **Fix a bug with a test.** Add a test that fails first, then make it pass.

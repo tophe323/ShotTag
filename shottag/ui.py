@@ -24,7 +24,7 @@ PAGES = [  # title, fields, grouping
     (N_("Favourites"), {P.FAVOURITE}, "folder"),
 ]
 COLUMNS = [N_("File"), N_("Now"), N_("Proposed"), N_("Why"), N_("State")]
-MODES = [("infile", N_("In the file itself, after a backup copy")),
+MODES = [("infile", N_("In the file itself")),
          ("sidecar", N_("Beside each file, in a .xmp sidecar (the original is not touched)"))]
 
 
@@ -689,8 +689,8 @@ WELCOME_CARDS = (
      N_("Faces are found and compared on your graphics card. Name a person once and ShotTag finds them "
         "in your other photos. No face is ever sent anywhere.")),
     ("↩️", N_("Nothing is lost"),
-     N_("By default the values are written into the file itself, after a copy of the original is kept. Every "
-        "write is in the journal, and Undo puts the files back exactly as they were.")),
+     N_("By default the values are written into the file itself. The journal keeps the old metadata, and Undo "
+        "puts each file back exactly as it was.")),
 )
 
 

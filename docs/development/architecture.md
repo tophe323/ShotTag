@@ -48,13 +48,13 @@ flowchart LR
 | `ai.py` | The scenery question to Gemini or Claude: prices, cost estimate, the approval it needs, the image that is sent (faces covered, no metadata). |
 | `takeout.py` | Finds each file's Google Takeout JSON despite Takeout's name quirks and turns it into proposals. |
 | `writer.py` | Dry run (`plan`), write with read-back and journal (`apply`), and `undo`. |
-| `journal.py` | SQLite journal: each file's old values, hashes before and after, sidecar bytes or backup path. |
+| `journal.py` | SQLite journal: each file's old values, hashes before and after, the sidecar's old bytes, or for an in-file write only the byte range that changed (no copy of the file). |
 | `keys.py` | API keys in Windows Credential Manager. |
 | `settings.py` | The user's choices in `settings.json`. |
 
 ## Runtime data
 
-`%LOCALAPPDATA%\ShotTag` holds `settings.json`, `journal.sqlite`, `faces.sqlite` and `backups\`.
+`%LOCALAPPDATA%\ShotTag` holds `settings.json`, `journal.sqlite` and `faces.sqlite`. No copies of photos.
 The face fingerprints stay there and are never sent anywhere.
 
 ## Where values go
