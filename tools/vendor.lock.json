@@ -94,6 +94,16 @@
       "folder": "lfw",
       "check": "pairs.txt",
       "purpose": "the check only"
+    },
+    "country_borders": {
+      "version": "Natural Earth 5.1.2, 1:10m admin 0 countries",
+      "file": "ne_10m_admin_0_countries.geojson",
+      "urls": [
+        "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_0_countries.geojson"
+      ],
+      "sha256": "239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255",
+      "folder": "borders",
+      "check": "ne_10m_admin_0_countries.geojson"
     }
   }
 }

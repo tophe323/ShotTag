@@ -19,6 +19,7 @@ and prints `CHECK PASSED` or `CHECK FAILED`.
 | `test_faces.py` | LFW verification ≥ 99% on the GPU at the app's threshold; naming one face finds the others; regions on a rotated photo; no network while reading faces. |
 | `test_places.py` | Towns from folder names; neighbours in time; no connection before the cost is accepted, with the network blocked; faces covered and metadata removed before sending; keys in Credential Manager. |
 | `test_videos.py` | Each video kind: position read back by ExifTool and by a box reader in `tests/helpers`, samples unchanged, or "not possible" by name. |
+| `test_keywords_places.py` | Names added as keywords next to the ones already there (IPTC, XMP, Lightroom hierarchy only when used); city, province, country and code from the position, offline, with borders deciding the country (Datça is in Türkiye though Kos is nearer); place text already there never replaced; values read back by ExifTool and Exiv2; undo by hash; the Lightroom reference file in `tests/real_samples` reads with its 3 people and its place. |
 | `test_takeout.py` | Takeout's name quirks; people, favourite, date and position written and read back. |
 | `test_real_samples.py` | Your own files in `tests/real_samples`, copied first, in both modes. |
 | `test_speed.py` | 10,000 generated files read and proposed in under 5 minutes. |

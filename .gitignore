@@ -43,4 +43,5 @@ tests/real_samples/*
 
 # Written by each local run of the check
 docs/.last_check.xml
+docs/.last_check.log
 docs/check_history.md

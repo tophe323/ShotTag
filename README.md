@@ -35,8 +35,13 @@ You choose one of two ways:
   The photo itself is never opened for writing. Use this for camera RAW files, and for videos
   in formats that cannot hold the values (AVI, MTS, MPG, WMV, MKV).
 
-Open standards, through ExifTool: EXIF dates and GPS, XMP `xmp:Rating` 5 for favourites,
-IPTC `PersonInImage` for names, MWG face regions. Videos (MP4, MOV, M4V, 3GP, GoPro, DJI) get
+Open standards, through ExifTool, the way Lightroom Classic writes them: EXIF dates and GPS,
+XMP `xmp:Rating` 5 for favourites, IPTC `PersonInImage` for names, MWG face regions. Each name
+is also added as a keyword (IPTC Keywords and XMP `dc:subject`, and Lightroom's
+`hierarchicalSubject` when the file already uses it); keywords already there are kept.
+When a photo has a position, ShotTag proposes its city, province or state, country and country
+code as text (IPTC and XMP), looked up offline in GeoNames and Natural Earth's country borders.
+Place text already in a file is never replaced. Videos (MP4, MOV, M4V, 3GP, GoPro, DJI) get
 their date and position in the QuickTime tags phones use; AVI, MTS, MPG, WMV and MKV cannot
 hold a position, and ShotTag says so for each such file.
 

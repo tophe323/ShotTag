@@ -66,3 +66,17 @@ def propose_gps(items, gz=None):
             why = "folder_place"
         out.append(P.Proposal(str(it.path), P.GPS, [t.lat, t.lon], None, why, args, group=it.folder))
     return out
+
+
+def propose_address(items, gz=None):
+    """City, province or state, country and its code, as text, for files that have a position
+    but no place text. Looked up offline; place text already in a file is never replaced."""
+    gz = gz or geocode.shared()
+    out = []
+    for it in items:
+        if not it.gps or it.place:
+            continue
+        a = gz.address(*it.gps)
+        if a:
+            out.append(P.Proposal(str(it.path), P.PLACE, a, None, "address", {}, group=it.folder))
+    return out

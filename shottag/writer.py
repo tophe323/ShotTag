@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from . import config, exif, journal as journal_mod, tools
 from .i18n import N_
-from .proposals import DATE, GPS, PEOPLE, FAVOURITE, REGIONS
+from .proposals import DATE, GPS, PEOPLE, FAVOURITE, REGIONS, PLACE, KEYWORDS
 from .scan import kind_of, sidecar_of
 
 SIDECAR, INFILE = "sidecar", "infile"
@@ -23,6 +23,7 @@ MESSAGES = [N_(t) for t in (
     "Written in the file.",
     "Written in the sidecar {name}.",
     "Not possible: a {ext} file cannot store this. Nothing was written.",
+    "Already in the file. Nothing was written.",
     "Failed, file restored: {error}",
     "Failed and the file could NOT be restored: {error}",
     "Read back different from what was written: {problems}",
@@ -55,6 +56,8 @@ class FilePlan:
     possible: bool = True
     message: str = ""
     message_args: dict = field(default_factory=dict)
+    hierarchical: bool = False     # the file uses Lightroom's hierarchicalSubject: names go there too
+    iptc_utf8: bool = True         # the IPTC block may be marked UTF-8 (new, or already UTF-8)
 
     @property
     def target(self):
@@ -103,13 +106,28 @@ def plan(proposals, items, mode):
                 for r in (p.new if isinstance(p.new, list) else [p.new]):
                     if r["name"] not in names:
                         names.append(r["name"])
+            elif p.field == PLACE:
+                if not (it and it.place):         # place text already in the file is never overwritten
+                    merged[PLACE] = p.new
             else:
                 merged[p.field] = p.new
+        if PEOPLE in merged:
+            # Every name also becomes a keyword, as Lightroom does. Keywords already there stay.
+            kw = list(it.keywords if it else [])
+            added = [n for n in merged[PEOPLE] if n not in kw]
+            if added:
+                merged[KEYWORDS] = kw + added
+        if it:
+            fp.hierarchical = bool(it.hierarchical)
+            fp.iptc_utf8 = not it.iptc or it.iptc_utf8
         old = {DATE: it.date if it else None, GPS: list(it.gps) if it and it.gps else None,
                PEOPLE: it.people if it else [], FAVOURITE: bool(it and it.rating >= config.FAVOURITE_RATING),
-               REGIONS: it.regions if it else []}
+               REGIONS: it.regions if it else [], KEYWORDS: it.keywords if it else [], PLACE: None}
         for f, v in merged.items():
             fp.changes.append((f, old.get(f), v))
+        if fp.possible and not fp.changes:
+            fp.possible = False
+            fp.message = "Already in the file. Nothing was written."
         plans.append(fp)
     return plans
 
@@ -135,8 +153,10 @@ def assignments(fp, width=0, height=0):
     side = fp.mode == SIDECAR
     video = fp.kind == "video"
     xmp_only = side or ext == ".gif"
+    iptc = not side and ext in config.IPTC_EXT
     a = []
-    for f, _old, new in fp.changes:
+    wrote_iptc = False
+    for f, old, new in fp.changes:
         if f == DATE:
             if xmp_only:
                 a += [f"-XMP-exif:DateTimeOriginal={new}", f"-XMP-photoshop:DateCreated={new}", f"-XMP-xmp:CreateDate={new}"]
@@ -159,6 +179,24 @@ def assignments(fp, width=0, height=0):
             a += [f"-XMP-iptcExt:PersonInImage={n}" for n in new] or ["-XMP-iptcExt:PersonInImage="]
         elif f == REGIONS:
             a.append("-XMP-mwg-rs:RegionInfo=" + _regions_value(new, width, height))
+        elif f == KEYWORDS:
+            # "-=" then "+=": adds the name once, and leaves every other keyword where it is.
+            # A sidecar gets the whole list: the photo's own keywords, then the new names.
+            for n in (new if side else [k for k in new if k not in (old or [])]):
+                tags = ["XMP-dc:Subject"] + (["IPTC:Keywords"] if iptc else []) +                        (["XMP-lr:HierarchicalSubject"] if fp.hierarchical else [])
+                for t in tags:
+                    a += [f"-{t}-={n}", f"-{t}+={n}"]
+                wrote_iptc = wrote_iptc or iptc
+        elif f == PLACE:
+            pairs = [("XMP-photoshop:City", "city"), ("XMP-photoshop:State", "state"),
+                     ("XMP-photoshop:Country", "country"), ("XMP-iptcCore:CountryCode", "cc")]
+            if iptc:
+                pairs += [("IPTC:City", "city"), ("IPTC:Province-State", "state"),
+                          ("IPTC:Country-PrimaryLocationName", "country"), ("IPTC:Country-PrimaryLocationCode", "cc")]
+                wrote_iptc = True
+            a += [f"-{t}={new[k]}" for t, k in pairs if new.get(k)]
+    if wrote_iptc and fp.iptc_utf8:
+        a.append("-IPTC:CodedCharacterSet=UTF8")
     return a
 
 
@@ -186,6 +224,10 @@ def compare(fp, it):
             probs.append(f"people {it.people} != {new}")
         elif f == REGIONS and sorted(r["name"] for r in it.regions) != sorted(r["name"] for r in new):
             probs.append("regions")
+        elif f == KEYWORDS and any(k not in it.keywords for k in new):
+            probs.append(f"keywords {it.keywords} != {new}")
+        elif f == PLACE and any(it.place.get(k) != v for k, v in new.items() if v):
+            probs.append(f"place {it.place} != {new}")
     return probs
 
 

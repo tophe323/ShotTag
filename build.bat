@@ -9,6 +9,7 @@ cd /d "%~dp0"
   --add-data "vendor\geonames\cities1000.txt;vendor\geonames" ^
   --add-data "vendor\geonames\countryInfo.txt;vendor\geonames" ^
   --add-data "vendor\geonames\admin1CodesASCII.txt;vendor\geonames" ^
+  --add-data "vendor\borders\ne_10m_admin_0_countries.geojson;vendor\borders" ^
   --collect-all onnxruntime --collect-binaries nvidia --collect-data babel ^
   --icon "assets\shottag.ico" --add-data "assets\shottag.ico;assets" --add-data "LICENSE;." --add-data "THIRD_PARTY_NOTICES.md;." ^
   --exclude-module PySide6.QtWebEngineCore --exclude-module PySide6.QtQml --exclude-module PySide6.QtQuick ^

@@ -10,6 +10,7 @@ software and data below. `tools/vendor.lock.json` records the exact files and th
 | [ONNX Runtime](https://onnxruntime.ai) GPU 1.32 | Running the face models on the graphics card | MIT | [microsoft/onnxruntime](https://github.com/microsoft/onnxruntime) |
 | NVIDIA CUDA runtime and cuDNN libraries (from their PyPI packages) | GPU computing | NVIDIA's licence for redistributable libraries | [pypi.org/project/nvidia-cudnn-cu13](https://pypi.org/project/nvidia-cudnn-cu13/) |
 | [GeoNames](https://www.geonames.org) cities1000, countryInfo, admin1 codes (2026-12-06) | Place names to positions, offline | CC BY 4.0 | [download.geonames.org](https://download.geonames.org/export/dump/) |
+| [Natural Earth](https://www.naturalearthdata.com) 1:10m admin 0 countries (5.1.2) | Which country a position is in, offline | Public domain | [natural-earth-vector](https://github.com/nvkelso/natural-earth-vector) |
 | [Babel](https://babel.pocoo.org) with Unicode CLDR data | Country names in each language | BSD-3-Clause; CLDR: Unicode License | [python-babel/babel](https://github.com/python-babel/babel) |
 | [Qt 6 / PySide6](https://www.qt.io/qt-for-python) | The window and buttons | LGPL 3 | [PySide source](https://code.qt.io/cgit/pyside/pyside-setup.git/) |
 | [Pillow](https://python-pillow.org), [NumPy](https://numpy.org) | Images and numbers | MIT-CMU, BSD-3-Clause | [Pillow](https://github.com/python-pillow/Pillow), [NumPy](https://github.com/numpy/numpy) |

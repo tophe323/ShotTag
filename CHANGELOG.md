@@ -7,4 +7,5 @@
 - Review by folder with keyboard shortcuts; nothing is written before a dry run and your confirmation.
 - Writes into an XMP sidecar, or into the file after a backup copy. Journal of every change, undo by hash.
 - French, English and Dutch.
+- People also written as keywords, and the place as text (city, province, country, code), as Lightroom Classic does.
 - Same look as ClipShrink: dark left pane with the steps, white cards, green and navy buttons, status pills, a welcome page.
