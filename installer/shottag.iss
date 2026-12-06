@@ -13,6 +13,7 @@ OutputDir=..\dist
 OutputBaseFilename=ShotTag-Setup
 Compression=lzma2
 SolidCompression=yes
+LZMAUseSeparateProcess=yes
 ArchitecturesInstallIn64BitMode=x64compatible
 ArchitecturesAllowed=x64compatible
 UninstallDisplayIcon={app}\ShotTag.exe
