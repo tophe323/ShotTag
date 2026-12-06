@@ -8,6 +8,8 @@ from .scan import parse_date
 
 # Fields a proposal can change
 DATE, GPS, PEOPLE, FAVOURITE, REGIONS = "date", "gps", "people", "favourite", "regions"
+PLACE = "place"            # {city, state, country, cc}: the address, as text
+KEYWORDS = "keywords"      # never proposed alone: the people's names, added when people are written
 
 # Why a date is proposed. Stored in English, translated when shown.
 WHY = {
@@ -21,6 +23,7 @@ WHY = {
     "scenery": N_("Recognised from the scenery by {ai}: {place}."),
     "takeout": N_("From Google Takeout ({file})."),
     "face": N_("Face matches {name} ({score} %)."),
+    "address": N_("Looked up offline from the position in the file."),
 }
 
 

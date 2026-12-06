@@ -69,7 +69,8 @@ def test_dry_run_touches_nothing(tmp_path):
         items = scan.scan(lib, et=et)
     plans = writer.plan(accepted(items), {str(i.path): i for i in items}, writer.INFILE)
     assert len(plans) == len(FORMATS) and all(p.possible for p in plans)
-    assert all(len(p.changes) == 5 for p in plans)
+    # the five proposed values, and the people's names as keywords
+    assert all(sorted(f for f, _o, _n in p.changes) == sorted([f for f, _ in VALUES] + [P.KEYWORDS]) for p in plans)
     for p in plans:
         assert writer.assignments(p)
     assert tree_hashes(lib) == before

@@ -21,6 +21,11 @@ class Item:
     height: int = 0
     orientation: int = 1
     track_gps: tuple = None    # first fix of a camera's own GPS track (GoPro, DJI), not yet in the container tags
+    keywords: list = field(default_factory=list)       # IPTC Keywords and XMP dc:subject, merged
+    hierarchical: list = field(default_factory=list)   # XMP lr:hierarchicalSubject (Lightroom)
+    place: dict = field(default_factory=dict)          # {city, state, country, cc, location} as written in the file
+    iptc: bool = False         # the file already has an IPTC block
+    iptc_utf8: bool = False    # ... marked as UTF-8
     error: str = ""
 
     @property
@@ -143,6 +148,24 @@ def apply_meta(item, m):
     w, h = m.get("ImageWidth"), m.get("ImageHeight")
     if isinstance(w, (int, float)) and isinstance(h, (int, float)):
         item.width, item.height = int(w), int(h)
+    # Keywords add up: a sidecar's keywords join the photo's own, they do not hide them
+    for k in _list(m.get("Subject")) + _list(m.get("Keywords")):
+        if k not in item.keywords:
+            item.keywords = item.keywords + [k]
+    for k in _list(m.get("HierarchicalSubject")):
+        if k not in item.hierarchical:
+            item.hierarchical = item.hierarchical + [k]
+    place = {k: str(v).strip() for k, v in (
+        ("city", get("City")), ("state", get("Province-State", "State")),
+        ("country", get("Country-PrimaryLocationName", "Country")),
+        ("cc", get("Country-PrimaryLocationCode", "CountryCode")), ("location", get("Sub-location", "Location")))
+        if v not in (None, "") and str(v).strip()}
+    if place:
+        item.place = place
+    if m.get("ApplicationRecordVersion") is not None or m.get("CodedCharacterSet") is not None:
+        item.iptc = True
+        cs = str(m.get("CodedCharacterSet") or "")
+        item.iptc_utf8 = "UTF8" in cs.upper().replace("-", "") or cs.endswith("%G")
 
 
 def read_items(paths, root, et):

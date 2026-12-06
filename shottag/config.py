@@ -21,5 +21,13 @@ READ_TAGS = ["EXIF:DateTimeOriginal", "EXIF:CreateDate", "XMP-exif:DateTimeOrigi
              "QuickTime:CreateDate", "Keys:CreationDate", "Composite:GPSLatitude", "Composite:GPSLongitude",
              "XMP-exif:GPSLatitude", "XMP-exif:GPSLongitude", "UserData:GPSCoordinates", "Keys:GPSCoordinates",
              "XMP-xmp:Rating", "XMP-iptcExt:PersonInImage", "XMP-mwg-rs:RegionInfo",
-             "File:ImageWidth", "File:ImageHeight", "Composite:ImageSize", "EXIF:Orientation", "File:FileType"]
+             "File:ImageWidth", "File:ImageHeight", "Composite:ImageSize", "EXIF:Orientation", "File:FileType",
+             # keywords and place text, as Lightroom Classic writes them
+             "IPTC:Keywords", "XMP-dc:Subject", "XMP-lr:HierarchicalSubject",
+             "IPTC:City", "XMP-photoshop:City", "IPTC:Province-State", "XMP-photoshop:State",
+             "IPTC:Country-PrimaryLocationName", "XMP-photoshop:Country",
+             "IPTC:Country-PrimaryLocationCode", "XMP-iptcCore:CountryCode", "IPTC:Sub-location", "XMP-iptcCore:Location",
+             "IPTC:CodedCharacterSet", "IPTC:ApplicationRecordVersion"]
+# Formats where ShotTag also writes the old IPTC block (keywords, place text), as Lightroom does
+IPTC_EXT = {".jpg", ".jpeg", ".tif", ".tiff"}
 SCAN_CHUNK = 250

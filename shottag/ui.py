@@ -19,7 +19,7 @@ STATUS = {"pending": N_("To review"), "accepted": N_("Accepted"), "rejected": N_
           "written": N_("Written"), "failed": N_("Failed")}
 PAGES = [  # title, fields, grouping
     (N_("Dates"), {P.DATE}, "folder"),
-    (N_("Places"), {P.GPS}, "folder"),
+    (N_("Places"), {P.GPS, P.PLACE}, "folder"),
     (N_("People"), {P.PEOPLE, P.REGIONS}, "person"),
     (N_("Favourites"), {P.FAVOURITE}, "folder"),
 ]
@@ -43,6 +43,12 @@ def show_value(field, v):
     if field == P.REGIONS:
         rs = v if isinstance(v, list) else [v]
         return ", ".join(r["name"] for r in rs)
+    if field == P.KEYWORDS:
+        return ", ".join(v)
+    if field == P.PLACE:
+        parts = [v.get("city"), v.get("state"), v.get("country")]
+        text = ", ".join(x for x in parts if x)
+        return f"{text} ({v['cc']})" if v.get("cc") else text
     return str(v)
 
 
@@ -74,6 +80,7 @@ def gather(items):
     have = {(p.path, p.field) for p in out}
     out += [p for p in P.propose_dates(items) if (p.path, p.field) not in have]
     out += [p for p in places.propose_gps(items) if (p.path, p.field) not in have]
+    out += [p for p in places.propose_address(items) if (p.path, p.field) not in have]
     return out
 
 
@@ -1097,9 +1104,33 @@ class MainWindow(QMainWindow):
         for pg in self.pages:
             pg.update_counts()
         self.journal_page.reload()
+        self._address_after_write(plans)
         done = sum(pl.message.startswith("Written") for pl in plans)
         self.status.setText(ntr("{n} file written.", "{n} files written.", done).format(n=done))
         return batch
+
+    def _address_after_write(self, plans):
+        """A position just written: the file now has one, so its address can be proposed."""
+        from . import places
+        by_path = {str(i.path): i for i in self.items}
+        fresh = []
+        for pl in plans:
+            it = by_path.get(str(pl.path))
+            if not it or not pl.message.startswith("Written"):
+                continue
+            for f, _old, new in pl.changes:
+                if f == P.GPS:
+                    it.gps = (float(new[0]), float(new[1]))
+                    fresh.append(it)
+                elif f == P.PLACE:
+                    it.place = dict(new)
+                elif f == P.KEYWORDS:
+                    it.keywords = list(new)
+        have = {(p.path, p.field) for p in self.proposals}
+        new = [p for p in places.propose_address(fresh) if (p.path, p.field) not in have]
+        if new:
+            self.set_proposals(self.proposals + new)
+            self.go(self.stage)
 
     # --- AI for places
     def ask_ai(self, confirm=None, transport=None):

@@ -22,6 +22,7 @@ centre center centrum ville city stad old new nouveau nouvelle summer winter ete
 
 COUNTRY_LANGS = ("en", "fr", "nl", "es", "de", "it")
 SMALL_TOWN = 5000
+ADDRESS_KM = 40     # no town within this distance: no address is proposed (open sea, wilderness)
 
 
 def fold(s):
@@ -37,6 +38,7 @@ class Place:
     lat: float
     lon: float
     population: int
+    admin1: str = ""    # GeoNames first-level division code (province, state, region)
 
     def label(self, countries=None):
         c = (countries or {}).get(self.country, self.country)
@@ -50,6 +52,8 @@ class Gazetteer:
         self.by_name = {}
         self.countries = {}       # folded name in any language -> ISO code
         self.country_names = {}   # ISO -> English name
+        self.admin1 = {}          # "TR.48" -> "Muğla"
+        self._borders = None
         self._load()
 
     def _load(self):
@@ -59,7 +63,7 @@ class Gazetteer:
                 if len(c) < 15 or c[6] != "P":
                     continue
                 i = len(self.places)
-                self.places.append(Place(c[1], c[8], float(c[4]), float(c[5]), int(c[14] or 0)))
+                self.places.append(Place(c[1], c[8], float(c[4]), float(c[5]), int(c[14] or 0), c[10]))
                 names = {fold(c[1]), fold(c[2])}
                 for a in c[3].split(","):
                     if a and len(a) <= 40:
@@ -75,6 +79,14 @@ class Gazetteer:
                 if len(c) > 4:
                     self.country_names[c[0]] = c[4]
                     self.countries[fold(c[4])] = c[0]
+        try:
+            with open(self.folder / "admin1CodesASCII.txt", encoding="utf-8") as f:
+                for line in f:
+                    c = line.rstrip("\n").split("\t")
+                    if len(c) >= 2:
+                        self.admin1[c[0]] = c[1]
+        except OSError:
+            pass
         try:
             from babel import Locale
             for lang in COUNTRY_LANGS:
@@ -157,6 +169,104 @@ class Gazetteer:
         import numpy as np
         d = (self._arr[:, 0] - lat) ** 2 + ((self._arr[:, 1] - lon) * math.cos(math.radians(lat))) ** 2
         return self.places[int(d.argmin())]
+
+
+    # --- From a position to an address: city, province or state, country
+
+    def country_name(self, cc):
+        """The country's name in English, as photo programs write it (Türkiye, not Turkey)."""
+        try:
+            from babel import Locale
+            return Locale("en").territories.get(cc) or self.country_names.get(cc, cc)
+        except Exception:
+            return self.country_names.get(cc, cc)
+
+    def borders(self):
+        if self._borders is None:
+            self._borders = Borders(tools.vendor("borders") / "ne_10m_admin_0_countries.geojson")
+        return self._borders
+
+    def towns_near(self, lat, lon, km=ADDRESS_KM):
+        """[(km, Place)] within km of a position, closest first."""
+        import math
+        import numpy as np
+        if not hasattr(self, "_arr"):
+            self._arr = np.array([(p.lat, p.lon) for p in self.places], dtype=np.float64)
+        d = np.hypot(self._arr[:, 0] - lat, (self._arr[:, 1] - lon) * math.cos(math.radians(lat))) * 111.2
+        idx = np.nonzero(d <= km)[0]
+        return [(float(d[i]), self.places[i]) for i in idx[np.argsort(d[idx])]]
+
+    def address(self, lat, lon):
+        """{city, state, country, cc} for a position, or None when no town is within reach.
+        The country comes from its borders first: a photo on the Datça peninsula is in Türkiye,
+        even though the Greek island of Kos has the nearest town."""
+        near = self.towns_near(lat, lon)
+        if not near:
+            return None
+        b = self.borders()
+        cc = b.country_at(lat, lon)
+        if not cc:
+            # Just off the coast, or on a border line the 1:10m map rounds away: the country
+            # among the nearby towns whose border is closest.
+            ccs = []
+            for _, p in near:
+                if p.country not in ccs:
+                    ccs.append(p.country)
+            cc = min(ccs, key=lambda c: b.distance_km(c, lat, lon))
+        town = next((p for _, p in near if p.country == cc), None)
+        if not town:
+            return None
+        return dict(city=town.name, state=self.admin1.get(f"{cc}.{town.admin1}", ""), country=self.country_name(cc), cc=cc)
+
+
+class Borders:
+    """Country borders (Natural Earth 1:10m, public domain): which country a position is in."""
+
+    def __init__(self, path):
+        import json
+        import numpy as np
+        self.shapes = {}      # ISO -> [(bbox, outer ring, [holes])]
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        for feat in data["features"]:
+            props = feat["properties"]
+            cc = props.get("ISO_A2_EH") or props.get("ISO_A2")
+            if not cc or len(cc) != 2 or not cc.isalpha() or not feat.get("geometry"):
+                continue
+            g = feat["geometry"]
+            polys = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
+            for poly in polys:
+                rings = [np.asarray(r, dtype=np.float64) for r in poly]
+                o = rings[0]
+                bbox = (o[:, 0].min(), o[:, 1].min(), o[:, 0].max(), o[:, 1].max())
+                self.shapes.setdefault(cc, []).append((bbox, o, rings[1:]))
+
+    @staticmethod
+    def _inside(ring, lon, lat):
+        import numpy as np
+        x, y = ring[:, 0], ring[:, 1]
+        x2, y2 = np.roll(x, -1), np.roll(y, -1)
+        dy = np.where(y2 == y, 1e-12, y2 - y)
+        cross = ((y > lat) != (y2 > lat)) & (lon < (x2 - x) * (lat - y) / dy + x)
+        return bool(np.count_nonzero(cross) % 2)
+
+    def country_at(self, lat, lon):
+        for cc, polys in self.shapes.items():
+            for (x0, y0, x1, y1), outer, holes in polys:
+                if x0 <= lon <= x1 and y0 <= lat <= y1 and self._inside(outer, lon, lat)                         and not any(self._inside(h, lon, lat) for h in holes):
+                    return cc
+        return None
+
+    def distance_km(self, cc, lat, lon):
+        """Distance to the closest border point of a country (its corners), in km."""
+        import math
+        import numpy as np
+        best = float("inf")
+        k = math.cos(math.radians(lat))
+        for _, outer, _ in self.shapes.get(cc, []):
+            d = np.hypot(outer[:, 1] - lat, (outer[:, 0] - lon) * k).min() * 111.2
+            best = min(best, float(d))
+        return best
 
 
 _shared = None

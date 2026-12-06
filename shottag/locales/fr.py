@@ -116,6 +116,9 @@ MESSAGES = {
     'Videos': 'Vidéos',
     'Welcome to {app}': 'Bienvenue dans {app}',
     'Where to write': 'Où écrire',
+    # --- Keywords and place text
+    'Looked up offline from the position in the file.': "Trouvé hors ligne d'après la position enregistrée dans le fichier.",
+    'Already in the file. Nothing was written.': "Déjà dans le fichier. Rien n'a été écrit.",
 }
 
 PLURALS = {
