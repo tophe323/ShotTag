@@ -1,0 +1,67 @@
+# Architecture
+
+ShotTag is a Python package, `shottag/`, with a Qt (PySide6) interface on top. Every source of
+information produces proposals; the interface shows them for review; the writer turns the
+accepted ones into ExifTool commands, after a dry run.
+
+## Module map
+
+Solid arrows point from the importing module to the imported one. `config`, `tools` and `i18n`
+are left out because most modules use them.
+
+```mermaid
+flowchart LR
+    ui["ui"] --> scan["scan"]
+    ui --> proposals["proposals"]
+    ui --> places["places"]
+    ui --> takeout["takeout"]
+    ui --> people["people"]
+    ui --> ai["ai"]
+    ui --> writer["writer"]
+    ui --> journal["journal"]
+    ui --> settings["settings"]
+    ui --> keys["keys"]
+    scan --> exif["exif"]
+    proposals --> folderdate["folderdate"]
+    places --> folderdate
+    places --> geocode["geocode"]
+    people --> faces["faces"]
+    ai --> faces
+    writer --> exif
+    writer --> journal
+```
+
+## What each module does
+
+| Module | Job |
+| --- | --- |
+| `ui.py` | The window: one review page per kind of proposal (dates, places, people, favourites), the journal page, the dry run dialog, settings. |
+| `scan.py` | Walks a folder and its subfolders, photos first, and reads date, position, rating, people and face regions in batches of 250 files. A sidecar beside a file counts as part of it. Reads GoPro and DJI GPS tracks of videos that have no position in their tags. |
+| `exif.py` | One ExifTool process kept open (`-stay_open`). A write that ExifTool only partly did counts as failed. |
+| `folderdate.py` | Dates and place text out of folder names, in French, English, Dutch, Spanish, German and Italian. |
+| `proposals.py` | The `Proposal` record and the date proposals. Reasons are stored in English and translated when shown. |
+| `geocode.py` | Town names to positions, offline, from GeoNames. A village needs its country in the path or in the library. |
+| `places.py` | Position proposals: camera GPS track, a neighbour photo within the hour, the town in the folder name. |
+| `faces.py` | Face detection (SCRFD) and fingerprints (ArcFace) with ONNX Runtime on the GPU. Region conversion between upright and stored pixels. |
+| `people.py` | The face index (`faces.sqlite`), groups of unnamed faces, and proposals for named people. |
+| `ai.py` | The scenery question to Gemini or Claude: prices, cost estimate, the approval it needs, the image that is sent (faces covered, no metadata). |
+| `takeout.py` | Finds each file's Google Takeout JSON despite Takeout's name quirks and turns it into proposals. |
+| `writer.py` | Dry run (`plan`), write with read-back and journal (`apply`), and `undo`. |
+| `journal.py` | SQLite journal: each file's old values, hashes before and after, sidecar bytes or backup path. |
+| `keys.py` | API keys in Windows Credential Manager. |
+| `settings.py` | The user's choices in `settings.json`. |
+
+## Runtime data
+
+`%LOCALAPPDATA%\ShotTag` holds `settings.json`, `journal.sqlite`, `faces.sqlite` and `backups\`.
+The face fingerprints stay there and are never sent anywhere.
+
+## Where values go
+
+| Value | Photo, in the file | Video, in the file | Sidecar `.xmp` |
+| --- | --- | --- | --- |
+| Date | `EXIF:DateTimeOriginal`, `EXIF:CreateDate` | `QuickTime:CreateDate`, `Keys:CreationDate` | `XMP-exif:DateTimeOriginal`, `XMP-photoshop:DateCreated`, `XMP-xmp:CreateDate` |
+| Position | `EXIF:GPSLatitude/Longitude` and refs | `Keys:GPSCoordinates`, `UserData:GPSCoordinates` | `XMP-exif:GPSLatitude/Longitude` |
+| Favourite | `XMP-xmp:Rating` = 5 | same | same |
+| People | `XMP-iptcExt:PersonInImage` | same | same |
+| Face regions | `XMP-mwg-rs:RegionInfo`, relative to the stored pixels | — | same |

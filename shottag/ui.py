@@ -45,10 +45,22 @@ def show_value(field, v):
     return str(v)
 
 
+def country_name(cc):
+    """A country's name in the interface language (CLDR, via Babel)."""
+    try:
+        from babel import Locale
+        return Locale(i18n.language()).territories.get(cc, cc)
+    except Exception:
+        return cc
+
+
 def why_text(p):
     t = P.WHY.get(p.why, p.why)
+    args = dict(p.why_args)
+    if "cc" in args and "town" in args:
+        args["place"] = f"{args['town']} ({country_name(args['cc'])})"
     try:
-        return tr(t).format(**p.why_args)
+        return tr(t).format(**args)
     except (KeyError, IndexError):
         return tr(t)
 
@@ -116,8 +128,10 @@ class ReviewPage(QWidget):
         self.model = ProposalTable()
         self.table.setModel(self.model)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
-        self.table.horizontalHeader().setStretchLastSection(True)
+        head = self.table.horizontalHeader()
+        for c in range(len(COLUMNS)):
+            head.setSectionResizeMode(c, QHeaderView.Stretch if c == 3 else QHeaderView.ResizeToContents)
+        self.table.setWordWrap(False)
         self.table.verticalHeader().setVisible(False)
         self.preview = QLabel()
         self.preview.setMinimumHeight(220)
@@ -149,8 +163,8 @@ class ReviewPage(QWidget):
         split.addWidget(right)
         split.setSizes([280, 900])
         lay = QVBoxLayout(self)
-        lay.addWidget(self.hint)
-        lay.addWidget(split)
+        lay.addWidget(self.hint, 0)
+        lay.addWidget(split, 1)
         self.groups.currentRowChanged.connect(self.show_group)
         self.table.selectionModel().currentRowChanged.connect(self.show_preview)
         for keys, fn in (("A", self.accept_selected), ("Return", self.accept_selected), ("R", self.reject_selected),
@@ -330,7 +344,7 @@ class PeoplePage(ReviewPage):
         elif m.gpu:
             self.device.setText(tr("Faces are read on the graphics card (CUDA), on this computer only."))
         else:
-            self.device.setText(tr("No usable NVIDIA graphics card: faces are read on the processor, much slower."))
+            self.device.setText(tr("No usable NVIDIA graphics card was found, so faces are read on the processor, much more slowly."))
 
     def find_faces(self):
         if not self.win.items:
@@ -432,7 +446,7 @@ class SettingsDialog(QDialog):
             self.keys[code] = k
             form.addRow(tr("{ai} key").format(ai=p["label"]), k)
         note = QLabel(tr("Prices checked on {date}. Keys are kept in Windows Credential Manager. "
-                         "Faces are never sent: they are covered before a photo leaves this computer.")
+                         "Before a photo leaves this computer, every face on it is covered.")
                       .format(date=ai.PRICES_CHECKED))
         note.setWordWrap(True)
         form.addRow(note)
@@ -571,6 +585,8 @@ class MainWindow(QMainWindow):
         self.folder_label = QLabel()
         self.mode_box = QComboBox()
         self.mode_box.setObjectName("mode")
+        self.mode_box.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.mode_box.setMinimumContentsLength(34)
         self.mode_box.currentIndexChanged.connect(self.mode_changed)
         self.lang_box = QComboBox()
         self.lang_box.setObjectName("language")
@@ -788,6 +804,9 @@ class MainWindow(QMainWindow):
 
 def main():
     app = QApplication.instance() or QApplication(sys.argv)
+    from PySide6.QtGui import QIcon
+    from . import tools
+    app.setWindowIcon(QIcon(str(tools.base_dir() / "assets" / "shottag.ico")))
     w = MainWindow()
     w.show()
     return app.exec()

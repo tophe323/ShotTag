@@ -1,6 +1,53 @@
 # ShotTag
 
-Write who is in your photos, which ones are favourites, when and where they were taken, into the
-files themselves. For leaving Google Photos without leaving your memories behind.
+ShotTag writes who is in your photos, which ones are favourites, and when and where they
+were taken, into the files themselves. It is meant for people moving their library out of
+Google Photos who want to keep that information in their own files.
 
-Work in progress. See [CHANGELOG.md](CHANGELOG.md) for what works today.
+It reads a folder and all its subfolders, photos first, and proposes values. You accept or
+reject them, by folder or by person, mostly with the keyboard. Nothing is written until you
+have seen the list and said yes.
+
+## What it proposes
+
+- **Dates**, from folder names: "2022-05 - Malaga & Barcelona", "Été 2015", "13-20 juillet 2019",
+  "Noël 2010", "Scans 1980s". A file with no date, a camera clock that was never set (2000-01-01)
+  or a scan dated the day it was scanned gets a proposal.
+- **Places**, offline first: from a photo taken within the hour in the same folder, from a GoPro's
+  own GPS track, or from the town in the folder name (GeoNames, no internet needed).
+  For photos still without a place, you can ask Google Gemini (default) or Anthropic Claude.
+  Before anything is sent you see the number of photos and the estimated cost, and you say yes.
+  Faces are covered with a grey box and all metadata removed before a photo leaves your computer.
+- **People**: faces are found and compared on your computer, on an NVIDIA graphics card when there
+  is one. Name a face once, and ShotTag proposes that person everywhere else.
+  The face model scores 99.5% on the standard LFW test at the setting ShotTag uses.
+- **Google Takeout**: if the folder is a Takeout export, the JSON file beside each photo gives
+  people, favourites, date and position.
+
+## How it writes
+
+You choose one of two ways:
+
+- **Beside each file** (default): `photo.jpg.xmp`, read by digiKam, darktable, Immich and others.
+  The photo itself is never opened for writing.
+- **In the file**, after a copy of the original is kept in the backup folder. Only the metadata
+  changes; the picture data stays byte for byte the same.
+
+Open standards, through ExifTool: EXIF dates and GPS, XMP `xmp:Rating` 5 for favourites,
+IPTC `PersonInImage` for names, MWG face regions. Videos (MP4, MOV, M4V, 3GP, GoPro, DJI) get
+their date and position in the QuickTime tags phones use; AVI, MTS, MPG, WMV and MKV cannot
+hold a position, and ShotTag says so for each such file.
+
+Every write is in the journal with the old value. Undo puts every file of a batch back exactly
+as it was, checked by hash.
+
+The interface is in French, English and Dutch.
+
+## Install
+
+Download `ShotTag-Setup.exe` from the [releases](https://github.com/tophe323/ShotTag/releases).
+It installs for your Windows account only, no administrator password.
+
+## For developers
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).

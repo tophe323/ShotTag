@@ -1,0 +1,36 @@
+# Testing
+
+The check runs the whole test suite and passes only if every test passes. A skipped test counts as a failure.
+
+```bat
+check.bat
+```
+
+`check.py` runs pytest, writes `docs/.last_check.xml`, adds a row to `docs/check_history.md`,
+and prints `CHECK PASSED` or `CHECK FAILED`.
+
+## What the tests prove
+
+| File | Proves |
+| --- | --- |
+| `test_write_safety.py` | Picture data byte-identical after an in-file write (JPEG, PNG, TIFF, WebP); whole file identical in sidecar mode; every value read back through ExifTool and Exiv2; undo restores every file by hash, including a sidecar another program wrote; a failed write restores the file; the dry run touches nothing. |
+| `test_folder_names.py` | 59 real-style folder names, 18 of them bad ones (camera folders, screen sizes, future years). |
+| `test_dates_end_to_end.py` | Scan, date proposals, sidecar, read back, undo. |
+| `test_faces.py` | LFW verification ≥ 99% on the GPU at the app's threshold; naming one face finds the others; regions on a rotated photo; no network while reading faces. |
+| `test_places.py` | Towns from folder names; neighbours in time; no connection before the cost is accepted, with the network blocked; faces covered and metadata removed before sending; keys in Credential Manager. |
+| `test_videos.py` | Each video kind: position read back by ExifTool and by a box reader in `tests/helpers`, samples unchanged, or "not possible" by name. |
+| `test_takeout.py` | Takeout's name quirks; people, favourite, date and position written and read back. |
+| `test_real_samples.py` | Your own files in `tests/real_samples`, copied first, in both modes. |
+| `test_speed.py` | 10,000 generated files read and proposed in under 5 minutes. |
+| `test_interface.py` | 500 proposals in one folder accepted in 2 actions; keys; dry run before writing; every page in each language. |
+| `test_languages.py` | Every string exists in English, French and Dutch with the same placeholders. |
+
+## Independent helpers
+
+`tests/helpers/` never imports the app. It has its own JPEG and PNG segment readers, an MP4 box
+reader, a GoPro GPMF writer, and Exiv2 (pyexiv2) as the second metadata reader.
+
+## Not covered by the check
+
+The live Gemini and Claude calls need your API keys and cost money, so the check tests everything
+up to the network (estimate, approval, the exact image sent, network blocked) but not a real answer.

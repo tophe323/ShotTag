@@ -1,0 +1,18 @@
+@echo off
+rem Builds dist\ShotTag-Setup.exe
+cd /d "%~dp0"
+.venv\Scripts\python.exe -m PyInstaller --noconfirm --windowed --name ShotTag ^
+  --add-data "vendor\exiftool\exiftool.exe;vendor\exiftool" ^
+  --add-data "vendor\exiftool\exiftool_files;vendor\exiftool\exiftool_files" ^
+  --add-data "vendor\faces\det_10g.onnx;vendor\faces" ^
+  --add-data "vendor\faces\w600k_r50.onnx;vendor\faces" ^
+  --add-data "vendor\geonames\cities1000.txt;vendor\geonames" ^
+  --add-data "vendor\geonames\countryInfo.txt;vendor\geonames" ^
+  --add-data "vendor\geonames\admin1CodesASCII.txt;vendor\geonames" ^
+  --collect-all onnxruntime --collect-binaries nvidia --collect-data babel ^
+  --icon "assets\shottag.ico" --add-data "assets\shottag.ico;assets" --add-data "LICENSE;." --add-data "THIRD_PARTY_NOTICES.md;." ^
+  --exclude-module PySide6.QtWebEngineCore --exclude-module PySide6.QtQml --exclude-module PySide6.QtQuick ^
+  --exclude-module PySide6.Qt3DCore --exclude-module PySide6.QtMultimedia --exclude-module pytest ^
+  app.py || exit /b 1
+"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" /Q installer\shottag.iss || exit /b 1
+echo Built dist\ShotTag-Setup.exe

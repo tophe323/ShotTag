@@ -59,10 +59,10 @@ def propose_gps(items, gz=None):
         if not towns:
             continue
         t = towns[0]
-        label = t.label(gz.country_names)
+        args = dict(text=place, place=t.label(gz.country_names), town=t.name, cc=t.country)
         if len(towns) > 1:
-            why, args = "folder_places", dict(text=place, place=label, others=", ".join(x.name for x in towns[1:]))
+            why, args = "folder_places", dict(args, others=", ".join(x.name for x in towns[1:]))
         else:
-            why, args = "folder_place", dict(text=place, place=label)
+            why = "folder_place"
         out.append(P.Proposal(str(it.path), P.GPS, [t.lat, t.lon], None, why, args, group=it.folder))
     return out
