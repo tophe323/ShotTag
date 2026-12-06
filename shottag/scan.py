@@ -20,6 +20,7 @@ class Item:
     width: int = 0
     height: int = 0
     orientation: int = 1
+    track_gps: tuple = None    # first fix of a camera's own GPS track (GoPro, DJI), not yet in the container tags
     error: str = ""
 
     @property
@@ -160,6 +161,16 @@ def read_items(paths, root, et):
         it = by.get(os.path.normcase(str(Path(m.get("SourceFile", "")))))
         if it:
             apply_meta(it, m)
+    # Videos with no position in their tags may carry the camera's own GPS track (GoPro GPMF, DJI)
+    vids = [i for i in items if i.kind == "video" and not i.gps and i.path.suffix.lower() in config.VIDEO_WRITABLE]
+    if vids:
+        for m in et.read([i.path for i in vids], ["GPSLatitude", "GPSLongitude"],
+                         extra=("-ee3", "-G3", "-a", "-api", "LargeFileSupport=1")):
+            it = by.get(os.path.normcase(str(Path(m.get("SourceFile", "")))))
+            lat = next((v for k, v in m.items() if k.endswith("GPSLatitude") and isinstance(v, (int, float))), None)
+            lon = next((v for k, v in m.items() if k.endswith("GPSLongitude") and isinstance(v, (int, float))), None)
+            if it and lat is not None and lon is not None and (lat, lon) != (0, 0):
+                it.track_gps = (float(lat), float(lon))
     cars = [i.sidecar for i in items if i.sidecar.exists()]
     for m in et.read(cars, tags):
         src = str(Path(m.get("SourceFile", "")))

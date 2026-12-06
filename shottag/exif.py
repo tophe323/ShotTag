@@ -11,6 +11,11 @@ class ExifToolError(RuntimeError):
     pass
 
 
+def refused(err):
+    """ExifTool's complaints about tags it did not write, from its error output."""
+    return [l for l in err.splitlines() if l.startswith(("Error", "Warning: Error", "Warning: Can't", "Warning: Not"))]
+
+
 class ExifTool:
     def __init__(self, exe=None):
         self.exe = str(exe or tools.exiftool_exe())
@@ -105,6 +110,10 @@ class ExifTool:
         out, err = self.execute("-overwrite_original", "-P", *extra, *assignments, str(path))
         if "1 image files updated" not in out and "1 image files created" not in out:
             raise ExifToolError((err or out).strip() or "ExifTool did not update the file")
+        problems = refused(err)
+        if problems:
+            # A tag ExifTool refused while it wrote the others: the file must go back as it was.
+            raise ExifToolError("; ".join(problems))
         return err
 
     def version(self):

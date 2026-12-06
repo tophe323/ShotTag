@@ -55,7 +55,7 @@ MESSAGES = {
     "The camera's clock was never set ({old}).": "L'horloge de l'appareil n'a jamais été réglée ({old}).",
     "The file says {old}, outside the folder's dates.": "Le fichier indique {old}, hors des dates du dossier.",
     'Recognised from the scenery by {ai}: {place}.': "Reconnu d'après le paysage par {ai} : {place}.",
-    "From Google Takeout.": "D'après Google Takeout.",
+    "From Google Takeout ({file}).": "D'après Google Takeout ({file}).",
     "Face matches {name} ({score} %).": "Visage reconnu : {name} ({score} %).",
     # --- Results of a write
     "Written in the file.": "Écrit dans le fichier.",
@@ -95,6 +95,7 @@ MESSAGES = {
     'Settings': 'Paramètres',
     '{ai} model': 'Modèle {ai}',
     'Every photo has a place or a proposal.': 'Chaque photo a un lieu ou une proposition.',
+    "From the camera's own GPS track, copied where other programs read it.": "D'après la trace GPS de la caméra, recopiée là où les autres logiciels la lisent.",
 }
 
 PLURALS = {

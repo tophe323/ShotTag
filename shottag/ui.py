@@ -53,6 +53,17 @@ def why_text(p):
         return tr(t)
 
 
+def gather(items):
+    """Every offline proposal for a library. Google Takeout's values come first: a date or a
+    position Google kept wins over one guessed from a folder name."""
+    from . import places, takeout
+    out = takeout.propose(items)
+    have = {(p.path, p.field) for p in out}
+    out += [p for p in P.propose_dates(items) if (p.path, p.field) not in have]
+    out += [p for p in places.propose_gps(items) if (p.path, p.field) not in have]
+    return out
+
+
 class ProposalTable(QAbstractTableModel):
     def __init__(self):
         super().__init__()
@@ -690,8 +701,7 @@ class MainWindow(QMainWindow):
         self.items = scan.scan(self.root, progress, (lambda: dlg.wasCanceled()) if dlg else (lambda: False), et=self.et)
         if dlg:
             dlg.close()
-        from . import places
-        self.set_proposals(P.propose_dates(self.items) + places.propose_gps(self.items))
+        self.set_proposals(gather(self.items))
 
     def set_proposals(self, proposals):
         self.proposals = P.number(proposals)

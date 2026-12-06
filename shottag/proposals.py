@@ -16,9 +16,10 @@ WHY = {
     "outside": N_("The file says {old}, outside the folder's dates."),
     "folder_place": N_("From the folder name “{text}”: {place}."),
     "folder_places": N_("From the folder name “{text}”: {place}. Also named: {others}."),
+    "telemetry": N_("From the camera's own GPS track, copied where other programs read it."),
     "neighbour": N_("Taken {minutes} min from {file}, which has a position."),
     "scenery": N_("Recognised from the scenery by {ai}: {place}."),
-    "takeout": N_("From Google Takeout."),
+    "takeout": N_("From Google Takeout ({file})."),
     "face": N_("Face matches {name} ({score} %)."),
 }
 

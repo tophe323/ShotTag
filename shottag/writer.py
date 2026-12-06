@@ -149,7 +149,7 @@ def assignments(fp, width=0, height=0):
             if xmp_only:
                 a += [f"-XMP-exif:GPSLatitude={lat:.7f}", f"-XMP-exif:GPSLongitude={lon:.7f}"]
             elif video:
-                a += [f"-Keys:GPSCoordinates={lat:.7f} {lon:.7f} 0", f"-UserData:GPSCoordinates={lat:.7f} {lon:.7f}"]
+                a += [f"-Keys:GPSCoordinates#={lat:.7f} {lon:.7f} 0", f"-UserData:GPSCoordinates#={lat:.7f} {lon:.7f}"]
             else:
                 a += [f"-EXIF:GPSLatitude={abs(lat):.7f}", f"-EXIF:GPSLatitudeRef={'N' if lat >= 0 else 'S'}",
                       f"-EXIF:GPSLongitude={abs(lon):.7f}", f"-EXIF:GPSLongitudeRef={'E' if lon >= 0 else 'W'}"]
@@ -245,6 +245,8 @@ def _apply_one(fp, journal, et, batch, bdir, size_of):
                 out, err = et.execute("-o", str(target), *extra, *args)
                 if not target.exists():
                     raise exif.ExifToolError(err.strip() or out.strip() or "sidecar not created")
+                if exif.refused(err):
+                    raise exif.ExifToolError("; ".join(exif.refused(err)))
             probs = compare(fp, read_back(et, target, fp.kind))
             if probs:
                 raise exif.ExifToolError("; ".join(probs))

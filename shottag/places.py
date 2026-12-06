@@ -22,13 +22,19 @@ def propose_gps(items, gz=None):
     by_folder = {}
     for it in items:
         by_folder.setdefault(it.folder, []).append(it)
+    # 0. the camera's own GPS track, copied where every program reads it
+    for it in items:
+        if not it.gps and it.track_gps:
+            out.append(P.Proposal(str(it.path), P.GPS, [it.track_gps[0], it.track_gps[1]], None, "telemetry", {},
+                                  group=it.folder))
+            done.add(str(it.path))
     # 1. neighbours in time
     for folder, its in by_folder.items():
         located = [(parse_date(i.date), i) for i in its if i.gps and parse_date(i.date)]
         if not located:
             continue
         for it in its:
-            if it.gps:
+            if it.gps or str(it.path) in done:
                 continue
             d = parse_date(it.date)
             if not d:
