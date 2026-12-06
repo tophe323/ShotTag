@@ -98,7 +98,7 @@ MESSAGES = {
     "From the camera's own GPS track, copied where other programs read it.": "D'après la trace GPS de la caméra, recopiée là où les autres logiciels la lisent.",
     # --- ClipShrink layout: steps, welcome, settings page
     'A folder named "2019-07 Corse" gives its photos a date and a place. You check every proposal before anything is written.': 'Un dossier nommé « 2019-07 Corse » donne une date et un lieu à ses photos. Vous vérifiez chaque proposition avant que rien ne soit écrit.',
-    'By default the values go in a .xmp file beside each photo, and the photo is not touched. Every write is in the journal, and Undo puts the files back exactly as they were.': "Par défaut, les valeurs vont dans un fichier .xmp à côté de chaque photo, et la photo n'est pas touchée. Chaque écriture est dans le journal, et Annuler remet les fichiers exactement comme ils étaient.",
+    'By default the values are written into the file itself, after a copy of the original is kept. Every write is in the journal, and Undo puts the files back exactly as they were.': "Par défaut, les valeurs sont écrites dans le fichier lui-même, après qu'une copie de l'original a été mise de côté. Chaque écriture est dans le journal, et Annuler remet les fichiers exactement comme ils étaient.",
     'Dates and places from your folders': 'Dates et lieux tirés de vos dossiers',
     'Dates, places and people, written into your own files.': 'Dates, lieux et personnes, écrits dans vos propres fichiers.',
     "Don't show this again": 'Ne plus afficher',

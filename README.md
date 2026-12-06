@@ -28,10 +28,12 @@ have seen the list and said yes.
 
 You choose one of two ways:
 
-- **Beside each file** (default): `photo.jpg.xmp`, read by digiKam, darktable, Immich and others.
-  The photo itself is never opened for writing.
-- **In the file**, after a copy of the original is kept in the backup folder. Only the metadata
-  changes; the picture data stays byte for byte the same.
+- **In the file** (default), after a copy of the original is kept in the backup folder. Only the
+  metadata changes; the picture data stays byte for byte the same. Programs that never look for
+  a sidecar still see the values: Windows Explorer shows the date, the position and the stars.
+- **Beside each file**: `photo.jpg.xmp`, read by digiKam, darktable, Immich and others.
+  The photo itself is never opened for writing. Use this for camera RAW files, and for videos
+  in formats that cannot hold the values (AVI, MTS, MPG, WMV, MKV).
 
 Open standards, through ExifTool: EXIF dates and GPS, XMP `xmp:Rating` 5 for favourites,
 IPTC `PersonInImage` for names, MWG face regions. Videos (MP4, MOV, M4V, 3GP, GoPro, DJI) get
