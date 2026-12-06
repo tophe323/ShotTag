@@ -5,13 +5,14 @@ Built for many proposals: the left list groups them by folder (or by person), an
 accepts or rejects a whole group."""
 import sys
 from pathlib import Path
-from PySide6.QtCore import Qt, QAbstractTableModel, QModelIndex, QSize
+from PySide6.QtCore import Qt, QAbstractTableModel, QModelIndex, QSize, Signal
 from PySide6.QtGui import QKeySequence, QShortcut, QImageReader, QPixmap
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
-                               QFileDialog, QTabWidget, QListWidget, QListWidgetItem, QTableView, QAbstractItemView,
+                               QFileDialog, QListWidget, QListWidgetItem, QTableView, QAbstractItemView,
                                QHeaderView, QComboBox, QMessageBox, QDialog, QDialogButtonBox, QSplitter,
-                               QProgressDialog, QTableWidget, QTableWidgetItem)
-from . import config, exif, i18n, journal as journal_mod, proposals as P, scan, settings, writer
+                               QProgressDialog, QTableWidget, QTableWidgetItem, QFrame, QStackedWidget, QCheckBox,
+                               QGridLayout)
+from . import config, exif, i18n, journal as journal_mod, proposals as P, scan, settings, theme, writer
 from .i18n import tr, ntr, N_
 
 STATUS = {"pending": N_("To review"), "accepted": N_("Accepted"), "rejected": N_("Rejected"),
@@ -106,9 +107,8 @@ class ProposalTable(QAbstractTableModel):
                     tr(STATUS[p.status])][c]
         if role == Qt.ToolTipRole:
             return p.path if c == 0 else (tr(p.result).format(**getattr(p, "result_args", {})) if p.result and c == 4 else None)
-        if role == Qt.ForegroundRole and c == 4:
-            from PySide6.QtGui import QColor
-            return QColor({"accepted": "#1a7f37", "rejected": "#999999", "written": "#0b5cad", "failed": "#c62828"}.get(p.status, "#000000"))
+        if role == theme.PILL_ROLE and c == 4:
+            return p.status
 
     def refresh(self):
         if self.rows:
@@ -118,25 +118,28 @@ class ProposalTable(QAbstractTableModel):
 class ReviewPage(QWidget):
     """Groups on the left, proposals of the chosen group on the right, a preview under them."""
 
-    def __init__(self, win, fields, grouping):
+    def __init__(self, win, fields, grouping, title=""):
         super().__init__()
-        self.win, self.fields, self.grouping = win, fields, grouping
+        self.win, self.fields, self.grouping, self._title = win, fields, grouping, title
         self.groups = QListWidget()
         self.groups.setObjectName("groups")
         self.table = QTableView()
         self.table.setObjectName("proposals")
         self.model = ProposalTable()
         self.table.setModel(self.model)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        theme.table_look(self.table)
+        self.table.setItemDelegateForColumn(4, theme.PillDelegate(self.table))
         head = self.table.horizontalHeader()
         for c in range(len(COLUMNS)):
             head.setSectionResizeMode(c, QHeaderView.Stretch if c == 3 else QHeaderView.ResizeToContents)
-        self.table.setWordWrap(False)
-        self.table.verticalHeader().setVisible(False)
         self.preview = QLabel()
+        self.preview.setObjectName("preview")
         self.preview.setMinimumHeight(220)
         self.preview.setAlignment(Qt.AlignCenter)
+        self.title = QLabel()
+        self.title.setObjectName("title")
         self.hint = QLabel()
+        self.hint.setObjectName("hint")
         self.hint.setWordWrap(True)
         self.buttons = {}
         row = QHBoxLayout()
@@ -146,7 +149,8 @@ class ReviewPage(QWidget):
                               ("reject_group", N_("Reject the whole group (Shift+R)"), self.reject_group),
                               ("next", N_("Next group (N)"), self.next_group)):
             b = QPushButton()
-            b.setObjectName(key)
+            # "next" is ClipShrink's name for its dark step button: the group button keeps the plain look
+            b.setObjectName("primary" if key == "accept_group" else f"{key}_button")
             b.clicked.connect(fn)
             b._text = text
             self.buttons[key] = b
@@ -155,14 +159,25 @@ class ReviewPage(QWidget):
         right = QWidget()
         rl = QVBoxLayout(right)
         rl.setContentsMargins(0, 0, 0, 0)
+        rl.setSpacing(10)
         rl.addWidget(self.table, 3)
         rl.addLayout(row)
         rl.addWidget(self.preview, 2)
         split = QSplitter()
+        split.setChildrenCollapsible(False)
         split.addWidget(self.groups)
         split.addWidget(right)
+        self.groups.setMinimumWidth(220)        # folder names stay readable however wide the table gets
+        self.groups.setWordWrap(True)           # a long folder name wraps inside the list instead of running off it
+        self.groups.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.groups.setResizeMode(QListWidget.Adjust)
+        split.setStretchFactor(0, 0)
+        split.setStretchFactor(1, 1)
         split.setSizes([280, 900])
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
+        lay.addWidget(self.title, 0)
         lay.addWidget(self.hint, 0)
         lay.addWidget(split, 1)
         self.groups.currentRowChanged.connect(self.show_group)
@@ -178,6 +193,7 @@ class ReviewPage(QWidget):
     def retranslate(self):
         for b in self.buttons.values():
             b.setText(tr(b._text))
+        self.title.setText(tr(self._title))
         self.hint.setText(tr("Choose a group on the left. A accepts, R rejects, Shift+A accepts the whole group, "
                              "N goes to the next group. Nothing is written until you press Write."))
         self.model.headerDataChanged.emit(Qt.Horizontal, 0, len(COLUMNS) - 1)
@@ -208,6 +224,8 @@ class ReviewPage(QWidget):
         keys = sorted(groups)
         if keep in groups:
             self.groups.setCurrentRow(keys.index(keep))
+        elif keys:
+            self.groups.setCurrentRow(0)    # open the first group, so the table is never empty by accident
         self.show_group()
 
     def current_key(self):
@@ -293,18 +311,19 @@ class ReviewPage(QWidget):
 class PeoplePage(ReviewPage):
     """The review page for people, with the faces still to name on top."""
 
-    def __init__(self, win, fields, grouping):
-        super().__init__(win, fields, grouping)
+    def __init__(self, win, fields, grouping, title=""):
+        super().__init__(win, fields, grouping, title)
         from PySide6.QtWidgets import QLineEdit
         self.find_button = QPushButton()
-        self.find_button.setObjectName("find_faces")
+        self.find_button.setObjectName("primary")
         self.find_button.clicked.connect(self.find_faces)
         self.device = QLabel()
+        self.device.setObjectName("hint")
         self.unknown = QListWidget()
         self.unknown.setObjectName("unknown")
         self.unknown.setViewMode(QListWidget.IconMode)
         self.unknown.setIconSize(QSize(88, 88))
-        self.unknown.setFixedHeight(150)
+        self.unknown.setFixedHeight(160)
         self.unknown.setFlow(QListWidget.LeftToRight)
         self.unknown.setWrapping(False)
         self.name_edit = QLineEdit()
@@ -314,6 +333,7 @@ class PeoplePage(ReviewPage):
         self.name_button.setObjectName("name_person")
         self.name_button.clicked.connect(self.name_selected)
         self.unknown_label = QLabel()
+        self.unknown_label.setObjectName("hint")
         bar = QHBoxLayout()
         bar.addWidget(self.find_button)
         bar.addWidget(self.device, 1)
@@ -321,10 +341,10 @@ class PeoplePage(ReviewPage):
         naming.addWidget(self.name_edit, 1)
         naming.addWidget(self.name_button)
         lay = self.layout()
-        lay.insertLayout(0, bar)
-        lay.insertWidget(1, self.unknown_label)
-        lay.insertWidget(2, self.unknown)
-        lay.insertLayout(3, naming)
+        lay.insertLayout(2, bar)          # under the page's title and hint
+        lay.insertWidget(3, self.unknown_label)
+        lay.insertWidget(4, self.unknown)
+        lay.insertLayout(5, naming)
         self.retranslate()
 
     def retranslate(self):
@@ -396,12 +416,12 @@ class PeoplePage(ReviewPage):
 class PlacesPage(ReviewPage):
     """The review page for positions, with the AI question for photos still without one."""
 
-    def __init__(self, win, fields, grouping):
-        super().__init__(win, fields, grouping)
+    def __init__(self, win, fields, grouping, title=""):
+        super().__init__(win, fields, grouping, title)
         self.ai_button = QPushButton()
         self.ai_button.setObjectName("ask_ai")
         self.ai_button.clicked.connect(lambda: self.win.ask_ai())
-        self.layout().insertWidget(0, self.ai_button, 0, Qt.AlignLeft)
+        self.layout().insertWidget(2, self.ai_button, 0, Qt.AlignLeft)
         self.retranslate()
 
     def retranslate(self):
@@ -412,48 +432,105 @@ class PlacesPage(ReviewPage):
                 ai=ai.PROVIDERS[self.win.settings["place_ai"]]["label"]))
 
 
-class SettingsDialog(QDialog):
-    """AI for places: which one, which model, the keys (kept in Windows Credential Manager)."""
+def card_grid():
+    """A white card with a two-column grid inside, as on ClipShrink's settings page."""
+    card = QFrame()
+    card.setObjectName("card")
+    grid = QGridLayout(card)
+    grid.setContentsMargins(16, 14, 16, 14)
+    grid.setHorizontalSpacing(16)
+    grid.setVerticalSpacing(10)
+    grid.setColumnStretch(1, 1)
+    return card, grid
+
+
+def field_name():
+    lab = QLabel()
+    lab.setObjectName("fieldName")
+    lab.setStyleSheet("font-weight:600;")
+    return lab
+
+
+class SettingsPage(QWidget):
+    """Language, then the AI for places: which one, which model, the keys (kept in Windows
+    Credential Manager). The language changes at once; the rest when Save is pressed."""
 
     def __init__(self, win):
-        super().__init__(win)
-        from PySide6.QtWidgets import QFormLayout, QLineEdit
+        super().__init__()
+        from PySide6.QtWidgets import QLineEdit
         from . import ai, keys
         self.win = win
-        self.setWindowTitle(tr("Settings"))
-        form = QFormLayout(self)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
+        self.title = QLabel()
+        self.title.setObjectName("title")
+        lay.addWidget(self.title)
+        card, grid = card_grid()
+        self.names = {}
+        self.lang_box = QComboBox()
+        self.lang_box.setObjectName("language")
+        for code, name in i18n.LANGUAGES.items():
+            self.lang_box.addItem(name, code)
+        self.lang_box.setCurrentIndex(list(i18n.LANGUAGES).index(i18n.language()))
+        rows = [("language", self.lang_box)]
         self.provider = QComboBox()
         self.provider.setObjectName("provider")
         for code, p in ai.PROVIDERS.items():
             self.provider.addItem(p["label"], code)
         self.provider.setCurrentIndex(list(ai.PROVIDERS).index(win.settings["place_ai"]))
-        form.addRow(tr("AI for places"), self.provider)
+        rows.append(("provider", self.provider))
         self.models, self.keys = {}, {}
         for code, p in ai.PROVIDERS.items():
             box = QComboBox()
             box.setObjectName(f"model_{code}")
             for m in p["models"]:
-                pr = ai.price(code, m)
-                box.addItem(tr("{model}: ${inp} in, ${out} out per million tokens").format(
-                    model=m, inp=f"{pr['input']:.2f}", out=f"{pr['output']:.2f}"), m)
-            box.setCurrentIndex(max(0, list(p["models"]).index(win.settings[f"{code}_model"]))
+                box.addItem(m, m)
+            box.setCurrentIndex(list(p["models"]).index(win.settings[f"{code}_model"])
                                 if win.settings[f"{code}_model"] in p["models"] else 0)
             self.models[code] = box
-            form.addRow(tr("{ai} model").format(ai=p["label"]), box)
+            rows.append((f"model_{code}", box))
             k = QLineEdit(keys.get(code))
             k.setObjectName(f"key_{code}")
             k.setEchoMode(QLineEdit.Password)
             self.keys[code] = k
-            form.addRow(tr("{ai} key").format(ai=p["label"]), k)
-        note = QLabel(tr("Prices checked on {date}. Keys are kept in Windows Credential Manager. "
-                         "Before a photo leaves this computer, every face on it is covered.")
-                      .format(date=ai.PRICES_CHECKED))
-        note.setWordWrap(True)
-        form.addRow(note)
-        box = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
-        box.accepted.connect(self.save)
-        box.rejected.connect(self.reject)
-        form.addRow(box)
+            rows.append((f"key_{code}", k))
+        for r, (name, widget) in enumerate(rows):
+            self.names[name] = field_name()
+            grid.addWidget(self.names[name], r, 0)
+            grid.addWidget(widget, r, 1)
+        lay.addWidget(card)
+        self.note = QLabel()
+        self.note.setObjectName("hint")
+        self.note.setWordWrap(True)
+        lay.addWidget(self.note)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        self.save_button = QPushButton()
+        self.save_button.setObjectName("primary")
+        self.save_button.clicked.connect(self.save)
+        row.addWidget(self.save_button)
+        lay.addLayout(row)
+        lay.addStretch(1)
+
+    def retranslate(self):
+        from . import ai
+        self.title.setText(tr("Settings"))
+        self.names["language"].setText(tr("Language"))
+        self.names["provider"].setText(tr("AI for places"))
+        for code, p in ai.PROVIDERS.items():
+            self.names[f"model_{code}"].setText(tr("{ai} model").format(ai=p["label"]))
+            self.names[f"key_{code}"].setText(tr("{ai} key").format(ai=p["label"]))
+            box = self.models[code]
+            for i in range(box.count()):
+                m = box.itemData(i)
+                pr = ai.price(code, m)
+                box.setItemText(i, tr("{model}: ${inp} in, ${out} out per million tokens").format(
+                    model=m, inp=f"{pr['input']:.2f}", out=f"{pr['output']:.2f}"))
+        self.note.setText(tr("Prices checked on {date}. Keys are kept in Windows Credential Manager. "
+                             "Before a photo leaves this computer, every face on it is covered.")
+                          .format(date=ai.PRICES_CHECKED))
+        self.save_button.setText(tr("Save"))
 
     def save(self):
         from . import keys
@@ -463,7 +540,6 @@ class SettingsDialog(QDialog):
             s[f"{code}_model"] = box.currentData()
             keys.set(code, self.keys[code].text())
         settings.save(s)
-        self.accept()
         self.win.retranslate()
 
 
@@ -473,22 +549,44 @@ class JournalPage(QWidget):
         self.win = win
         self.table = QTableWidget()
         self.table.setObjectName("batches")
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        theme.table_look(self.table)
+        self.table.horizontalHeader().setStretchLastSection(True)
         self.undo_button = QPushButton()
         self.undo_button.setObjectName("undo")
         self.undo_button.clicked.connect(self.undo)
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
+        self.title = QLabel()
+        self.title.setObjectName("title")
         self.hint = QLabel()
+        self.hint.setObjectName("hint")
         self.hint.setWordWrap(True)
+        lay.addWidget(self.title)
         lay.addWidget(self.hint)
-        lay.addWidget(self.table)
+        card, grid = card_grid()
+        self.mode_name = field_name()
+        self.mode_box = QComboBox()
+        self.mode_box.setObjectName("mode")
+        self.mode_box.currentIndexChanged.connect(win.mode_changed)
+        grid.addWidget(self.mode_name, 0, 0)
+        grid.addWidget(self.mode_box, 0, 1)
+        lay.addWidget(card)
+        lay.addWidget(self.table, 1)
         lay.addWidget(self.undo_button, 0, Qt.AlignLeft)
         self.retranslate()
 
     def retranslate(self):
+        self.title.setText(tr("Journal and undo"))
         self.hint.setText(tr("Every write is listed here with the old values. Undo puts the files of a batch back "
                              "exactly as they were, checked by hash."))
+        self.mode_name.setText(tr("Where to write"))
+        self.mode_box.blockSignals(True)
+        self.mode_box.clear()
+        for code, text in MODES:
+            self.mode_box.addItem(tr(text), code)
+        self.mode_box.setCurrentIndex([m for m, _ in MODES].index(self.win.settings["mode"]))
+        self.mode_box.blockSignals(False)
         self.undo_button.setText(tr("Undo this batch"))
         self.reload()
 
@@ -531,7 +629,13 @@ class DryRunDialog(QDialog):
     def __init__(self, parent, plans, mode):
         super().__init__(parent)
         self.setWindowTitle(tr("Check before writing"))
+        self.setObjectName("page")
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 20, 24, 20)
+        lay.setSpacing(10)
+        head = QLabel(tr("Check before writing"))
+        head.setObjectName("title")
+        lay.addWidget(head)
         possible = [p for p in plans if p.possible]
         text = ntr("{n} file will be changed.", "{n} files will be changed.", len(possible)).format(n=len(possible))
         impossible = len(plans) - len(possible)
@@ -544,6 +648,8 @@ class DryRunDialog(QDialog):
         lay.addWidget(lab)
         t = QTableWidget(sum(len(p.changes) for p in plans) or 0, 4)
         t.setObjectName("dryrun")
+        theme.table_look(t)
+        t.horizontalHeader().setStretchLastSection(True)
         t.setHorizontalHeaderLabels([tr("File"), tr("Now"), tr("Proposed"), tr("State")])
         r = 0
         for p in plans:
@@ -558,6 +664,7 @@ class DryRunDialog(QDialog):
         box = QDialogButtonBox()
         self.write_button = box.addButton(ntr("Write {n} file", "Write {n} files", len(possible)).format(n=len(possible)),
                                           QDialogButtonBox.AcceptRole)
+        self.write_button.setObjectName("primary")
         self.write_button.setEnabled(bool(possible))
         box.addButton(QDialogButtonBox.Cancel)
         box.accepted.connect(self.accept)
@@ -566,7 +673,105 @@ class DryRunDialog(QDialog):
         self.resize(900, 560)
 
 
+STEPS = (N_("Find photos"), N_("Dates"), N_("Places"), N_("People"), N_("Favourites"), N_("Journal and undo"))
+WELCOME_CARDS = (
+    ("📂", N_("Dates and places from your folders"),
+     N_("A folder named \"2019-07 Corse\" gives its photos a date and a place. You check every proposal "
+        "before anything is written.")),
+    ("🙂", N_("Faces stay on this computer"),
+     N_("Faces are found and compared on your graphics card. Name a person once and ShotTag finds them "
+        "in your other photos. No face is ever sent anywhere.")),
+    ("↩️", N_("Nothing is lost"),
+     N_("By default the values go in a .xmp file beside each photo, and the photo is not touched. Every write "
+        "is in the journal, and Undo puts the files back exactly as they were.")),
+)
+
+
+class StepLabel(QLabel):
+    """A step in the left pane, as in ClipShrink. Here every step can be opened at any time."""
+    clicked = Signal()
+
+    def mouseReleaseEvent(self, ev):
+        if ev.button() == Qt.LeftButton and self.rect().contains(ev.position().toPoint()):
+            self.clicked.emit()
+        super().mouseReleaseEvent(ev)
+
+
+class ReadPage(QWidget):
+    """Stage 1: choose the folder, see what was read, folder by folder."""
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
+        self.title = QLabel()
+        self.title.setObjectName("title")
+        self.hint = QLabel()
+        self.hint.setObjectName("hint")
+        self.hint.setWordWrap(True)
+        lay.addWidget(self.title)
+        lay.addWidget(self.hint)
+        row = QHBoxLayout()
+        self.choose_button = QPushButton()
+        self.choose_button.setObjectName("primary")
+        self.choose_button.clicked.connect(win.choose_folder)
+        self.folder_label = QLabel()
+        self.folder_label.setObjectName("hint")
+        row.addWidget(self.choose_button)
+        row.addWidget(self.folder_label, 1)
+        lay.addLayout(row)
+        self.table = QTableWidget(0, 4)
+        self.table.setObjectName("folders")
+        theme.table_look(self.table)
+        h = self.table.horizontalHeader()
+        h.setSectionResizeMode(0, QHeaderView.Stretch)
+        for c in (1, 2, 3):
+            h.setSectionResizeMode(c, QHeaderView.ResizeToContents)
+        lay.addWidget(self.table, 1)
+
+    def retranslate(self):
+        self.title.setText(tr("Find your photos and videos"))
+        self.hint.setText(tr("Pick a folder. ShotTag reads it and every folder inside it, photos first, and proposes "
+                             "dates, places, people and favourites. Nothing is changed yet."))
+        self.choose_button.setText(tr("Choose folder…"))
+        self.folder_label.setText(str(self.win.root) if self.win.root else tr("No folder chosen"))
+        self.table.setHorizontalHeaderLabels([tr("Folder"), tr("Photos"), tr("Videos"), tr("To review")])
+        for c in range(1, 4):
+            self.table.horizontalHeaderItem(c).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.reload()
+
+    def reload(self):
+        win = self.win
+        rows = {}
+        for i in win.items:
+            r = rows.setdefault(str(Path(i.path).parent), [0, 0, 0])
+            r[0 if i.kind == "photo" else 1] += 1
+        for p in win.proposals:
+            if p.status == "pending" and p.group in rows:
+                rows[p.group][2] += 1
+        self.table.setSortingEnabled(False)
+        self.table.setRowCount(len(rows))
+        for r, (folder, counts) in enumerate(sorted(rows.items())):
+            name = folder
+            if win.root:
+                try:
+                    name = str(Path(folder).relative_to(win.root)) or Path(folder).name
+                except ValueError:
+                    pass
+            it = QTableWidgetItem("." if name == "." else name)
+            it.setToolTip(folder)
+            self.table.setItem(r, 0, it)
+            for c, n in enumerate(counts, 1):
+                it = QTableWidgetItem(str(n))
+                it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                self.table.setItem(r, c, it)
+
+
 class MainWindow(QMainWindow):
+    READ, JOURNAL, SETTINGS, WELCOME = 0, 5, 6, 7
+
     def __init__(self):
         super().__init__()
         self.settings = settings.load()
@@ -575,76 +780,209 @@ class MainWindow(QMainWindow):
         self.root = None
         self._journal = None
         self.et = exif.ExifTool()
-        central = QWidget()
-        self.setCentralWidget(central)
-        lay = QVBoxLayout(central)
-        top = QHBoxLayout()
-        self.choose_button = QPushButton()
-        self.choose_button.setObjectName("choose")
-        self.choose_button.clicked.connect(self.choose_folder)
-        self.folder_label = QLabel()
-        self.mode_box = QComboBox()
-        self.mode_box.setObjectName("mode")
-        self.mode_box.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.mode_box.setMinimumContentsLength(34)
-        self.mode_box.currentIndexChanged.connect(self.mode_changed)
-        self.lang_box = QComboBox()
-        self.lang_box.setObjectName("language")
-        for code, name in i18n.LANGUAGES.items():
-            self.lang_box.addItem(name, code)
-        self.lang_box.setCurrentIndex(list(i18n.LANGUAGES).index(i18n.language()))
-        self.lang_box.currentIndexChanged.connect(self.language_changed)
-        top.addWidget(self.choose_button)
-        top.addWidget(self.folder_label, 1)
-        top.addWidget(self.mode_box)
+        self.stage = 0
+        self.setStyleSheet(theme.STYLE)
+
+        root = QWidget()
+        lay = QHBoxLayout(root)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        rail = QFrame()
+        rail.setObjectName("rail")
+        rail.setFixedWidth(210)
+        rv = QVBoxLayout(rail)
+        rv.setContentsMargins(12, 18, 12, 12)
+        name = QLabel(config.APP)
+        name.setStyleSheet(theme.RAIL_NAME)
+        rv.addWidget(name)
+        self.steps, self.step_checks = [], []
+        for n in range(len(STEPS)):
+            lab = StepLabel()
+            lab.setWordWrap(True)
+            lab.setObjectName("stepOff")
+            lab.setCursor(Qt.PointingHandCursor)
+            lab.clicked.connect(lambda n=n: self.go(n))
+            row = QHBoxLayout()
+            row.setSpacing(2)
+            row.addWidget(lab, 1)
+            check = QLabel("✓")
+            check.setObjectName("stepCheck")
+            check.setFixedWidth(16)
+            check.hide()
+            row.addWidget(check)
+            rv.addLayout(row)
+            self.steps.append(lab)
+            self.step_checks.append(check)
+        rv.addStretch(1)
         self.settings_button = QPushButton()
         self.settings_button.setObjectName("settings")
-        self.settings_button.clicked.connect(lambda: SettingsDialog(self).exec())
-        top.addWidget(self.settings_button)
-        top.addWidget(self.lang_box)
-        lay.addLayout(top)
-        self.tabs = QTabWidget()
+        self.settings_button.setStyleSheet(theme.RAIL_BUTTON)
+        self.settings_button.clicked.connect(lambda: self.go(self.SETTINGS))
+        rv.addWidget(self.settings_button)
+        lay.addWidget(rail)
+
+        right = QWidget()
+        right.setObjectName("page")
+        rl = QVBoxLayout(right)
+        rl.setContentsMargins(24, 20, 24, 20)
+        rl.setSpacing(10)
+        self.stack = QStackedWidget()
+        rl.addWidget(self.stack, 1)
+        self.footer = QWidget()
+        bottom = QHBoxLayout(self.footer)
+        bottom.setContentsMargins(0, 0, 0, 0)
+        self.status = QLabel()
+        self.status.setObjectName("hint")
+        self.write_button = QPushButton()
+        self.write_button.setObjectName("primary")
+        self.write_button.clicked.connect(self.write_accepted)
+        QShortcut(QKeySequence("Ctrl+S"), self, self.write_accepted)
+        self.next_button = QPushButton()
+        self.next_button.setObjectName("next")
+        self.next_button.clicked.connect(lambda: self.go(self.stage + 1))
+        bottom.addWidget(self.status, 1)
+        bottom.addWidget(self.write_button)
+        bottom.addWidget(self.next_button)
+        rl.addWidget(self.footer)
+        lay.addWidget(right, 1)
+        self.setCentralWidget(root)
+
+        self.read_page = ReadPage(self)
+        self.choose_button, self.folder_label = self.read_page.choose_button, self.read_page.folder_label
+        self.stack.addWidget(self.read_page)
         self.pages = []
         self._face_model = self._face_index = None
         for title, fields, grouping in PAGES:
             cls = PeoplePage if grouping == "person" else PlacesPage if P.GPS in fields else ReviewPage
-            pg = cls(self, fields, grouping)
-            pg._title = title
+            pg = cls(self, fields, grouping, title)
             self.pages.append(pg)
-            self.tabs.addTab(pg, "")
+            self.stack.addWidget(pg)
         self.journal_page = JournalPage(self)
-        self.tabs.addTab(self.journal_page, "")
-        lay.addWidget(self.tabs)
-        bottom = QHBoxLayout()
-        self.status = QLabel()
-        self.write_button = QPushButton()
-        self.write_button.setObjectName("write")
-        self.write_button.clicked.connect(self.write_accepted)
-        QShortcut(QKeySequence("Ctrl+S"), self, self.write_accepted)
-        bottom.addWidget(self.status, 1)
-        bottom.addWidget(self.write_button)
-        lay.addLayout(bottom)
+        self.mode_box = self.journal_page.mode_box
+        self.stack.addWidget(self.journal_page)
+        self.settings_page = SettingsPage(self)
+        self.lang_box = self.settings_page.lang_box
+        self.lang_box.currentIndexChanged.connect(self.language_changed)
+        self.stack.addWidget(self.settings_page)
+        self.welcome_page = self._page_welcome()
+        self.stack.addWidget(self.welcome_page)
         self.retranslate()
-        self.resize(1280, 820)
+        self.resize(1320, 800)
+        self.go(self.READ if self.settings["skip_welcome"] else self.WELCOME)
+
+    def _page_welcome(self):
+        """ClipShrink's welcome page, with ShotTag's three promises."""
+        p = QWidget()
+        v = QVBoxLayout(p)
+        v.setContentsMargins(36, 10, 36, 10)
+        v.addStretch(1)
+        self.welcome_title = QLabel()
+        self.welcome_title.setStyleSheet(theme.WELCOME_TITLE)
+        self.welcome_title.setAlignment(Qt.AlignCenter)
+        v.addWidget(self.welcome_title)
+        self.welcome_head = QLabel()
+        self.welcome_head.setObjectName("big")
+        self.welcome_head.setAlignment(Qt.AlignCenter)
+        v.addWidget(self.welcome_head)
+        v.addSpacing(18)
+        self.welcome_texts = []
+        for mark, name, text in WELCOME_CARDS:
+            card = QFrame()
+            card.setObjectName("card")
+            row = QHBoxLayout(card)
+            row.setContentsMargins(18, 14, 18, 14)
+            row.setSpacing(16)
+            icon = QLabel(mark)
+            icon.setStyleSheet(theme.WELCOME_ICON)
+            row.addWidget(icon)
+            lab = QLabel()
+            lab.setWordWrap(True)
+            lab.setStyleSheet(theme.WELCOME_TEXT)
+            row.addWidget(lab, 1)
+            self.welcome_texts.append((lab, name, text))
+            v.addWidget(card)
+        v.addSpacing(22)
+        self.welcome_choose = QPushButton()
+        self.welcome_choose.setObjectName("primary")
+        self.welcome_choose.setStyleSheet(theme.WELCOME_BUTTON)
+        self.welcome_choose.clicked.connect(self.choose_folder)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(self.welcome_choose)
+        row.addStretch(1)
+        v.addLayout(row)
+        v.addSpacing(10)
+        self.welcome_skip = QCheckBox()
+        self.welcome_skip.toggled.connect(self._skip_welcome)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(self.welcome_skip)
+        row.addStretch(1)
+        v.addLayout(row)
+        v.addStretch(1)
+        return p
+
+    def _skip_welcome(self, on):
+        self.settings["skip_welcome"] = bool(on)
+        settings.save(self.settings)
+
+    # --- stages
+    def go(self, i):
+        """Shows page i: 0 to 5 are the steps in the left pane, then Settings and the welcome page."""
+        self.stack.setCurrentIndex(i)
+        if i < len(STEPS):
+            self.stage = i
+        on_step = i < len(STEPS)
+        self.footer.setVisible(i != self.SETTINGS and i != self.WELCOME)
+        self.next_button.setVisible(on_step and i < len(STEPS) - 1)
+        if on_step and i < len(STEPS) - 1:
+            self.next_button.setText(tr("Next: {page}  →").format(page=tr(STEPS[i + 1]).lower()
+                                                                  if i + 1 < len(STEPS) - 1 else tr(STEPS[i + 1])))
+        if i == self.JOURNAL:
+            self.journal_page.reload()
+        self.mark_steps()
+
+    def mark_steps(self):
+        """The open step is lit; a review step with proposals and none left to review gets its tick."""
+        current = self.stack.currentIndex()
+        if current >= len(STEPS):       # Settings or welcome: the step you came from stays lit, as in ClipShrink
+            current = self.stage
+        for n, lab in enumerate(self.steps):
+            done = False
+            if 1 <= n <= len(self.pages):
+                mine = self.pages[n - 1].mine()
+                done = bool(mine) and not any(p.status == "pending" for p in mine)
+            elif n == self.READ:
+                done = bool(self.items)
+            lab.setObjectName("stepOn" if n == current else ("stepDone" if done else "stepOff"))
+            lab.style().unpolish(lab)
+            lab.style().polish(lab)
+            self.step_checks[n].setVisible(done and n != current)
+
+    def page_titles(self):
+        """The steps as the left pane shows them, without their numbers."""
+        return [lab.text().split("  ", 1)[1] for lab in self.steps]
 
     # --- language and labels
     def retranslate(self):
         self.setWindowTitle(f"{config.APP} {config.VERSION}")
-        self.choose_button.setText(tr("Choose folder…"))
+        for n, lab in enumerate(self.steps):
+            lab.setText(f"{n + 1}  {tr(STEPS[n])}")
         self.settings_button.setText(tr("Settings"))
-        self.folder_label.setText(str(self.root) if self.root else tr("No folder chosen"))
-        self.mode_box.blockSignals(True)
-        self.mode_box.clear()
-        for code, text in MODES:
-            self.mode_box.addItem(tr(text), code)
-        self.mode_box.setCurrentIndex([m for m, _ in MODES].index(self.settings["mode"]))
-        self.mode_box.blockSignals(False)
-        for i, pg in enumerate(self.pages):
-            self.tabs.setTabText(i, tr(pg._title))
+        self.read_page.retranslate()
+        for pg in self.pages:
             pg.retranslate()
-        self.tabs.setTabText(len(self.pages), tr("Journal and undo"))
         self.journal_page.retranslate()
+        self.settings_page.retranslate()
+        self.welcome_title.setText(tr("Welcome to {app}").format(app=config.APP))
+        self.welcome_head.setText(tr("Dates, places and people, written into your own files."))
+        for lab, name, text in self.welcome_texts:
+            lab.setText(f"<b>{tr(name)}:</b> {tr(text)}")
+        self.welcome_choose.setText(tr("Choose folder…"))
+        self.welcome_skip.setText(tr("Don't show this again"))
         self.update_write_button()
+        if hasattr(self, "stack") and self.stack.count() > self.WELCOME:
+            self.go(self.stack.currentIndex())
 
     def language_changed(self):
         self.settings["language"] = i18n.set_language(self.lang_box.currentData())
@@ -689,6 +1027,9 @@ class MainWindow(QMainWindow):
         pending = sum(p.status == "pending" for p in self.proposals)
         self.status.setText(ntr("{n} file read.", "{n} files read.", len(self.items)).format(n=len(self.items)) + "  " +
                             ntr("{n} proposal to review.", "{n} proposals to review.", pending).format(n=pending))
+        if hasattr(self, "welcome_page"):       # not while the window is still being built
+            self.read_page.reload()
+            self.mark_steps()
 
     # --- reading
     def choose_folder(self):
@@ -718,6 +1059,7 @@ class MainWindow(QMainWindow):
         if dlg:
             dlg.close()
         self.set_proposals(gather(self.items))
+        self.go(1)      # straight to the first proposals: the dates
 
     def set_proposals(self, proposals):
         self.proposals = P.number(proposals)
@@ -804,6 +1146,7 @@ class MainWindow(QMainWindow):
 
 def main():
     app = QApplication.instance() or QApplication(sys.argv)
+    theme.apply_theme(app)
     from PySide6.QtGui import QIcon
     from . import tools
     app.setWindowIcon(QIcon(str(tools.base_dir() / "assets" / "shottag.ico")))

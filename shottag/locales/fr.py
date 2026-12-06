@@ -96,6 +96,26 @@ MESSAGES = {
     '{ai} model': 'Modèle {ai}',
     'Every photo has a place or a proposal.': 'Chaque photo a un lieu ou une proposition.',
     "From the camera's own GPS track, copied where other programs read it.": "D'après la trace GPS de la caméra, recopiée là où les autres logiciels la lisent.",
+    # --- ClipShrink layout: steps, welcome, settings page
+    'A folder named "2019-07 Corse" gives its photos a date and a place. You check every proposal before anything is written.': 'Un dossier nommé « 2019-07 Corse » donne une date et un lieu à ses photos. Vous vérifiez chaque proposition avant que rien ne soit écrit.',
+    'By default the values go in a .xmp file beside each photo, and the photo is not touched. Every write is in the journal, and Undo puts the files back exactly as they were.': "Par défaut, les valeurs vont dans un fichier .xmp à côté de chaque photo, et la photo n'est pas touchée. Chaque écriture est dans le journal, et Annuler remet les fichiers exactement comme ils étaient.",
+    'Dates and places from your folders': 'Dates et lieux tirés de vos dossiers',
+    'Dates, places and people, written into your own files.': 'Dates, lieux et personnes, écrits dans vos propres fichiers.',
+    "Don't show this again": 'Ne plus afficher',
+    'Faces are found and compared on your graphics card. Name a person once and ShotTag finds them in your other photos. No face is ever sent anywhere.': "Les visages sont trouvés et comparés sur votre carte graphique. Nommez une personne une fois et ShotTag la retrouve dans vos autres photos. Aucun visage n'est jamais envoyé.",
+    'Faces stay on this computer': 'Les visages restent sur cet ordinateur',
+    'Find photos': 'Trouver les photos',
+    'Find your photos and videos': 'Trouvez vos photos et vidéos',
+    'Folder': 'Dossier',
+    'Language': 'Langue',
+    'Next: {page}  →': 'Suivant : {page}  →',
+    'Nothing is lost': 'Rien ne se perd',
+    'Photos': 'Photos',
+    'Pick a folder. ShotTag reads it and every folder inside it, photos first, and proposes dates, places, people and favourites. Nothing is changed yet.': "Choisissez un dossier. ShotTag le lit avec tous ses sous-dossiers, photos d'abord, et propose dates, lieux, personnes et favoris. Rien n'est encore modifié.",
+    'Save': 'Enregistrer',
+    'Videos': 'Vidéos',
+    'Welcome to {app}': 'Bienvenue dans {app}',
+    'Where to write': 'Où écrire',
 }
 
 PLURALS = {

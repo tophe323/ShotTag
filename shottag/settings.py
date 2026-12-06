@@ -16,6 +16,7 @@ DEFAULTS = {
     "claude_model": "claude-haiku-5-5",
     "last_folder": "",
     "backup_folder": "",
+    "skip_welcome": False,
 }
 
 

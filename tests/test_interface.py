@@ -112,10 +112,10 @@ def test_every_page_in_each_language(window, big_folder, code):
     idx = list(i18n.LANGUAGES).index(code)
     window.lang_box.setCurrentIndex(idx)
     assert i18n.language() == code
-    texts = [window.tabs.tabText(i) for i in range(window.tabs.count())]
+    texts = window.page_titles()       # the steps in the left pane, as shown
     if code == "fr":
-        assert texts[0] == "Dates" and texts[2] == "Personnes"
+        assert texts[1] == "Dates" and texts[3] == "Personnes"
         assert window.pages[0].buttons["accept"].text() == "Accepter (A)"
     if code == "nl":
-        assert texts[0] == "Datums"
+        assert texts[1] == "Datums"
     window.lang_box.setCurrentIndex(0)

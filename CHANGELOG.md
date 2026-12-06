@@ -7,3 +7,4 @@
 - Review by folder with keyboard shortcuts; nothing is written before a dry run and your confirmation.
 - Writes into an XMP sidecar, or into the file after a backup copy. Journal of every change, undo by hash.
 - French, English and Dutch.
+- Same look as ClipShrink: dark left pane with the steps, white cards, green and navy buttons, status pills, a welcome page.

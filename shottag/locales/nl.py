@@ -96,6 +96,26 @@ MESSAGES = {
     '{ai} model': '{ai}-model',
     'Every photo has a place or a proposal.': 'Elke foto heeft een plaats of een voorstel.',
     "From the camera's own GPS track, copied where other programs read it.": "Uit het eigen GPS-spoor van de camera, gekopieerd naar waar andere programma's het lezen.",
+    # --- ClipShrink layout: steps, welcome, settings page
+    'A folder named "2019-07 Corse" gives its photos a date and a place. You check every proposal before anything is written.': 'Een map met de naam "2019-07 Corse" geeft zijn foto\'s een datum en een plaats. U controleert elk voorstel voordat er iets wordt geschreven.',
+    'By default the values go in a .xmp file beside each photo, and the photo is not touched. Every write is in the journal, and Undo puts the files back exactly as they were.': 'Standaard komen de waarden in een .xmp-bestand naast elke foto, en de foto zelf blijft onaangeroerd. Elke schrijfactie staat in het logboek, en Ongedaan maken zet de bestanden precies terug zoals ze waren.',
+    'Dates and places from your folders': 'Datums en plaatsen uit uw mappen',
+    'Dates, places and people, written into your own files.': 'Datums, plaatsen en personen, in uw eigen bestanden geschreven.',
+    "Don't show this again": 'Niet meer tonen',
+    'Faces are found and compared on your graphics card. Name a person once and ShotTag finds them in your other photos. No face is ever sent anywhere.': "Gezichten worden op uw videokaart gevonden en vergeleken. Geef een persoon één keer een naam en ShotTag vindt hem in uw andere foto's. Geen enkel gezicht wordt ooit verstuurd.",
+    'Faces stay on this computer': 'Gezichten blijven op deze computer',
+    'Find photos': "Foto's zoeken",
+    'Find your photos and videos': "Zoek uw foto's en video's",
+    'Folder': 'Map',
+    'Language': 'Taal',
+    'Next: {page}  →': 'Volgende: {page}  →',
+    'Nothing is lost': 'Er gaat niets verloren',
+    'Photos': "Foto's",
+    'Pick a folder. ShotTag reads it and every folder inside it, photos first, and proposes dates, places, people and favourites. Nothing is changed yet.': "Kies een map. ShotTag leest die en elke map erin, foto's eerst, en stelt datums, plaatsen, personen en favorieten voor. Er wordt nog niets gewijzigd.",
+    'Save': 'Opslaan',
+    'Videos': "Video's",
+    'Welcome to {app}': 'Welkom bij {app}',
+    'Where to write': 'Waar schrijven',
 }
 
 PLURALS = {

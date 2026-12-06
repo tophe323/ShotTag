@@ -35,7 +35,8 @@ flowchart LR
 
 | Module | Job |
 | --- | --- |
-| `ui.py` | The window: one review page per kind of proposal (dates, places, people, favourites), the journal page, the dry run dialog, settings. |
+| `ui.py` | The window, laid out as ClipShrink's: a dark left pane with six steps (find photos, dates, places, people, favourites, journal and undo), Settings at its foot, a welcome page, and the dry run dialog. |
+| `theme.py` | The look shared with ClipShrink: its stylesheet and light palette copied unchanged, the same colours on the widgets only ShotTag uses, status pills, table setup. When ClipShrink's look changes, copy its `STYLE` and `apply_theme` here. |
 | `scan.py` | Walks a folder and its subfolders, photos first, and reads date, position, rating, people and face regions in batches of 250 files. A sidecar beside a file counts as part of it. Reads GoPro and DJI GPS tracks of videos that have no position in their tags. |
 | `exif.py` | One ExifTool process kept open (`-stay_open`). A write that ExifTool only partly did counts as failed. |
 | `folderdate.py` | Dates and place text out of folder names, in French, English, Dutch, Spanish, German and Italian. |
