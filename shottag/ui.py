@@ -265,6 +265,109 @@ class ReviewPage(QWidget):
             self.preview.setPixmap(QPixmap.fromImage(img))
 
 
+class PeoplePage(ReviewPage):
+    """The review page for people, with the faces still to name on top."""
+
+    def __init__(self, win, fields, grouping):
+        super().__init__(win, fields, grouping)
+        from PySide6.QtWidgets import QLineEdit
+        self.find_button = QPushButton()
+        self.find_button.setObjectName("find_faces")
+        self.find_button.clicked.connect(self.find_faces)
+        self.device = QLabel()
+        self.unknown = QListWidget()
+        self.unknown.setObjectName("unknown")
+        self.unknown.setViewMode(QListWidget.IconMode)
+        self.unknown.setIconSize(QSize(88, 88))
+        self.unknown.setFixedHeight(150)
+        self.unknown.setFlow(QListWidget.LeftToRight)
+        self.unknown.setWrapping(False)
+        self.name_edit = QLineEdit()
+        self.name_edit.setObjectName("person_name")
+        self.name_edit.returnPressed.connect(self.name_selected)
+        self.name_button = QPushButton()
+        self.name_button.setObjectName("name_person")
+        self.name_button.clicked.connect(self.name_selected)
+        self.unknown_label = QLabel()
+        bar = QHBoxLayout()
+        bar.addWidget(self.find_button)
+        bar.addWidget(self.device, 1)
+        naming = QHBoxLayout()
+        naming.addWidget(self.name_edit, 1)
+        naming.addWidget(self.name_button)
+        lay = self.layout()
+        lay.insertLayout(0, bar)
+        lay.insertWidget(1, self.unknown_label)
+        lay.insertWidget(2, self.unknown)
+        lay.insertLayout(3, naming)
+        self.retranslate()
+
+    def retranslate(self):
+        super().retranslate()
+        if not hasattr(self, "find_button"):
+            return
+        self.find_button.setText(tr("Find faces"))
+        self.name_edit.setPlaceholderText(tr("Name of the person chosen above, then Enter"))
+        self.name_button.setText(tr("Name"))
+        self.unknown_label.setText(tr("Faces not named yet, most frequent first. They never leave this computer."))
+        self.show_device()
+
+    def show_device(self):
+        m = self.win._face_model
+        if m is None:
+            self.device.setText("")
+        elif m.gpu:
+            self.device.setText(tr("Faces are read on the graphics card (CUDA), on this computer only."))
+        else:
+            self.device.setText(tr("No usable NVIDIA graphics card: faces are read on the processor, much slower."))
+
+    def find_faces(self):
+        if not self.win.items:
+            return
+        model = self.win.face_model()
+        self.show_device()
+        dlg = QProgressDialog(tr("Looking for faces…"), tr("Stop"), 0, 0, self)
+        dlg.setWindowModality(Qt.WindowModal)
+        dlg.setMinimumDuration(300)
+
+        def progress(done, total):
+            dlg.setMaximum(total)
+            dlg.setValue(done)
+            QApplication.processEvents()
+        self.win.face_index().index(self.win.items, model, progress, dlg.wasCanceled)
+        dlg.close()
+        self.refresh_unknown()
+        self.win.update_people()
+
+    def refresh_unknown(self):
+        from PySide6.QtGui import QIcon, QImage
+        from . import people
+        self.unknown.clear()
+        for g in self.win.face_index().unknown_groups(limit=80):
+            photos = len({m["path"] for m in g})
+            it = QListWidgetItem(ntr("{n} photo", "{n} photos", photos).format(n=photos))
+            try:
+                im = people.crop(g[0]["path"], g[0])
+                q = QImage(im.tobytes(), im.width, im.height, 3 * im.width, QImage.Format_RGB888).copy()
+                it.setIcon(QIcon(QPixmap.fromImage(q)))
+            except Exception:
+                pass
+            it.setData(Qt.UserRole, [m["id"] for m in g])
+            self.unknown.addItem(it)
+        if self.unknown.count():
+            self.unknown.setCurrentRow(0)
+
+    def name_selected(self):
+        it = self.unknown.currentItem()
+        name = self.name_edit.text().strip()
+        if not it or not name:
+            return
+        self.win.face_index().name(it.data(Qt.UserRole), name)
+        self.name_edit.clear()
+        self.refresh_unknown()
+        self.win.update_people()
+
+
 class JournalPage(QWidget):
     def __init__(self, win):
         super().__init__()
@@ -397,8 +500,9 @@ class MainWindow(QMainWindow):
         lay.addLayout(top)
         self.tabs = QTabWidget()
         self.pages = []
+        self._face_model = self._face_index = None
         for title, fields, grouping in PAGES:
-            pg = ReviewPage(self, fields, grouping)
+            pg = (PeoplePage if grouping == "person" else ReviewPage)(self, fields, grouping)
             pg._title = title
             self.pages.append(pg)
             self.tabs.addTab(pg, "")
@@ -448,6 +552,28 @@ class MainWindow(QMainWindow):
         if self._journal is None:
             self._journal = journal_mod.Journal()
         return self._journal
+
+    def face_model(self):
+        if self._face_model is None:
+            from . import faces
+            self._face_model = faces.FaceModel()
+        return self._face_model
+
+    def face_index(self):
+        if self._face_index is None:
+            from . import people
+            self._face_index = people.FaceIndex()
+        return self._face_index
+
+    def update_people(self):
+        """Face proposals again, after naming: earlier answers are kept."""
+        from . import people
+        before = {(p.path, p.person): p for p in self.proposals if p.field == P.REGIONS}
+        new = []
+        for p in people.propose(self.face_index(), self.items):
+            old = before.get((p.path, p.person))
+            new.append(old if old and old.status != "pending" else p)
+        self.set_proposals([p for p in self.proposals if p.field != P.REGIONS] + new)
 
     def update_write_button(self):
         n = sum(p.status == "accepted" for p in self.proposals)

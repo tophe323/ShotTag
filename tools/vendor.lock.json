@@ -3,34 +3,49 @@
     "exiftool": {
       "version": "13.65",
       "file": "exiftool-13.65_64.zip",
-      "urls": ["https://downloads.sourceforge.net/project/exiftool/exiftool-13.65_64.zip",
-               "https://github.com/tophe323/ShotTag/releases/download/third-party-1/exiftool-13.65_64.zip"],
+      "urls": [
+        "https://downloads.sourceforge.net/project/exiftool/exiftool-13.65_64.zip",
+        "https://github.com/tophe323/ShotTag/releases/download/third-party-1/exiftool-13.65_64.zip"
+      ],
       "sha256": "3ed377e69485924abd624b5d6ecbe568d628e0471351d8f1cde5af77e2075dce",
-      "folder": "exiftool", "extract": true, "strip": true,
-      "rename": {"exiftool(-k).exe": "exiftool.exe"},
+      "folder": "exiftool",
+      "extract": true,
+      "strip": true,
+      "rename": {
+        "exiftool(-k).exe": "exiftool.exe"
+      },
       "check": "exiftool.exe"
     },
     "ffmpeg": {
       "version": "n8.1.3-34-ga35157abb9-20261105",
       "file": "ffmpeg-n8.1.3-34-ga35157abb9-win64-gpl-8.1.zip",
-      "urls": ["https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-05-12-48/ffmpeg-n8.1.3-34-ga35157abb9-win64-gpl-8.1.zip",
-               "https://github.com/tophe323/ClipShrink/releases/download/third-party-1.5.1/ffmpeg-n8.1.3-34-ga35157abb9-win64-gpl-8.1.zip"],
+      "urls": [
+        "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-05-12-48/ffmpeg-n8.1.3-34-ga35157abb9-win64-gpl-8.1.zip",
+        "https://github.com/tophe323/ClipShrink/releases/download/third-party-1.5.1/ffmpeg-n8.1.3-34-ga35157abb9-win64-gpl-8.1.zip"
+      ],
       "sha256": "71a964fcf86674410121bd6f72dfe7a015137c9e9979fbeadbca938450546170",
-      "folder": "ffmpeg", "extract": true, "strip": true,
+      "folder": "ffmpeg",
+      "extract": true,
+      "strip": true,
       "check": "bin/ffmpeg.exe"
     },
     "geonames_cities": {
       "version": "2026-12-06",
       "file": "cities1000.zip",
-      "urls": ["https://github.com/tophe323/ShotTag/releases/download/third-party-1/cities1000.zip"],
+      "urls": [
+        "https://github.com/tophe323/ShotTag/releases/download/third-party-1/cities1000.zip"
+      ],
       "sha256": "4d04687697f72e802578b347d411ca6a2a91cb369841946a321f413fee0f2295",
-      "folder": "geonames", "extract": true,
+      "folder": "geonames",
+      "extract": true,
       "check": "cities1000.txt"
     },
     "geonames_countries": {
       "version": "2026-12-06",
       "file": "countryInfo.txt",
-      "urls": ["https://github.com/tophe323/ShotTag/releases/download/third-party-1/countryInfo.txt"],
+      "urls": [
+        "https://github.com/tophe323/ShotTag/releases/download/third-party-1/countryInfo.txt"
+      ],
       "sha256": "79f8f59ea01cbb40438bf1856dd6c2ff201f03f8fc72d0530b2646aaf603ef04",
       "folder": "geonames",
       "check": "countryInfo.txt"
@@ -38,10 +53,47 @@
     "geonames_admin1": {
       "version": "2026-12-06",
       "file": "admin1CodesASCII.txt",
-      "urls": ["https://github.com/tophe323/ShotTag/releases/download/third-party-1/admin1CodesASCII.txt"],
+      "urls": [
+        "https://github.com/tophe323/ShotTag/releases/download/third-party-1/admin1CodesASCII.txt"
+      ],
       "sha256": "2e4867f5397acb056ea26377601b57af37cb4c81399770225018e9e439e91ad3",
       "folder": "geonames",
       "check": "admin1CodesASCII.txt"
+    },
+    "face_model": {
+      "version": "insightface buffalo_l v0.7",
+      "file": "buffalo_l.zip",
+      "urls": [
+        "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip"
+      ],
+      "sha256": "80ffe37d8a5940d59a7384c201a2a38d4741f2f3c51eef46ebb28218a7b0ca2f",
+      "folder": "faces",
+      "extract": true,
+      "check": "w600k_r50.onnx",
+      "license": "InsightFace pretrained models: non-commercial research use only. Not mirrored here."
+    },
+    "lfw_images": {
+      "version": "LFW original",
+      "file": "lfw.tgz",
+      "urls": [
+        "https://ndownloader.figshare.com/files/5976018"
+      ],
+      "sha256": "055f7d9c632d7370e6fb4afc7468d40f970c34a80d4c6f50ffec63f5a8d536c0",
+      "folder": "lfw",
+      "extract": true,
+      "check": "lfw/George_W_Bush/George_W_Bush_0001.jpg",
+      "purpose": "the check only"
+    },
+    "lfw_pairs": {
+      "version": "LFW pairs.txt",
+      "file": "pairs.txt",
+      "urls": [
+        "https://ndownloader.figshare.com/files/5976006"
+      ],
+      "sha256": "ea42330c62c92989f9d7c03237ed5d591365e89b3e649747777b70e692dc1592",
+      "folder": "lfw",
+      "check": "pairs.txt",
+      "purpose": "the check only"
     }
   }
 }

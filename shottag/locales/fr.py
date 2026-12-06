@@ -72,9 +72,18 @@ MESSAGES = {
     "Not restored: its backup is missing or damaged.": "Non remis en état : sa sauvegarde manque ou est abîmée.",
     "Not restored: the restored file does not match the original's hash.":
         "Non remis en état : le fichier remis ne correspond pas à l'empreinte de l'original.",
+    # --- People
+    'Find faces': 'Chercher les visages',
+    'Name of the person chosen above, then Enter': 'Nom de la personne choisie ci-dessus, puis Entrée',
+    'Name': 'Nommer',
+    'Faces not named yet, most frequent first. They never leave this computer.': "Visages pas encore nommés, les plus fréquents d'abord. Ils ne quittent jamais cet ordinateur.",
+    'Faces are read on the graphics card (CUDA), on this computer only.': 'Les visages sont lus par la carte graphique (CUDA), sur cet ordinateur uniquement.',
+    'No usable NVIDIA graphics card: faces are read on the processor, much slower.': 'Pas de carte graphique NVIDIA utilisable : les visages sont lus par le processeur, beaucoup plus lentement.',
+    'Looking for faces…': 'Recherche des visages…',
 }
 
 PLURALS = {
+    "{n} photo": ("{n} photo", "{n} photos"),
     "Write {n} accepted change…": ("Écrire {n} modification acceptée…", "Écrire {n} modifications acceptées…"),
     "Write {n} file": ("Écrire {n} fichier", "Écrire {n} fichiers"),
     "{n} file cannot hold these values and will be left alone.":

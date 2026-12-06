@@ -72,9 +72,18 @@ MESSAGES = {
     "Not restored: its backup is missing or damaged.": "Niet teruggezet: de reservekopie ontbreekt of is beschadigd.",
     "Not restored: the restored file does not match the original's hash.":
         "Niet teruggezet: het teruggezette bestand komt niet overeen met de hash van het origineel.",
+    # --- People
+    'Find faces': 'Gezichten zoeken',
+    'Name of the person chosen above, then Enter': 'Naam van de persoon hierboven gekozen, dan Enter',
+    'Name': 'Benoemen',
+    'Faces not named yet, most frequent first. They never leave this computer.': 'Gezichten zonder naam, de vaakst voorkomende eerst. Ze verlaten deze computer nooit.',
+    'Faces are read on the graphics card (CUDA), on this computer only.': 'Gezichten worden gelezen door de grafische kaart (CUDA), alleen op deze computer.',
+    'No usable NVIDIA graphics card: faces are read on the processor, much slower.': 'Geen bruikbare NVIDIA-grafische kaart: gezichten worden door de processor gelezen, veel trager.',
+    'Looking for faces…': 'Gezichten zoeken…',
 }
 
 PLURALS = {
+    "{n} photo": ("{n} foto", "{n} foto's"),
     "Write {n} accepted change…": ("{n} aanvaarde wijziging schrijven…", "{n} aanvaarde wijzigingen schrijven…"),
     "Write {n} file": ("{n} bestand schrijven", "{n} bestanden schrijven"),
     "{n} file cannot hold these values and will be left alone.":

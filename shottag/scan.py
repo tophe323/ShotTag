@@ -19,6 +19,7 @@ class Item:
     regions: list = field(default_factory=list)   # [{name, x, y, w, h}] normalised, centre x/y
     width: int = 0
     height: int = 0
+    orientation: int = 1
     error: str = ""
 
     @property
@@ -135,6 +136,9 @@ def apply_meta(item, m):
     regs = regions_from(m.get("RegionInfo"))
     if regs:
         item.regions = regs
+    o = m.get("Orientation")
+    if isinstance(o, int) and 1 <= o <= 8:
+        item.orientation = o
     w, h = m.get("ImageWidth"), m.get("ImageHeight")
     if isinstance(w, (int, float)) and isinstance(h, (int, float)):
         item.width, item.height = int(w), int(h)
