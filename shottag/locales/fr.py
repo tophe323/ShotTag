@@ -54,8 +54,7 @@ MESSAGES = {
     "The file has no date.": "Le fichier n'a pas de date.",
     "The camera's clock was never set ({old}).": "L'horloge de l'appareil n'a jamais été réglée ({old}).",
     "The file says {old}, outside the folder's dates.": "Le fichier indique {old}, hors des dates du dossier.",
-    "From the folder name “{text}”.": "D'après le nom du dossier « {text} ».",
-    "Recognised from the scenery by {ai}.": "Reconnu d'après le paysage par {ai}.",
+    'Recognised from the scenery by {ai}: {place}.': "Reconnu d'après le paysage par {ai} : {place}.",
     "From Google Takeout.": "D'après Google Takeout.",
     "Face matches {name} ({score} %).": "Visage reconnu : {name} ({score} %).",
     # --- Results of a write
@@ -80,9 +79,26 @@ MESSAGES = {
     'Faces are read on the graphics card (CUDA), on this computer only.': 'Les visages sont lus par la carte graphique (CUDA), sur cet ordinateur uniquement.',
     'No usable NVIDIA graphics card: faces are read on the processor, much slower.': 'Pas de carte graphique NVIDIA utilisable : les visages sont lus par le processeur, beaucoup plus lentement.',
     'Looking for faces…': 'Recherche des visages…',
+    'From the folder name “{text}”: {place}.': "D'après le nom du dossier « {text} » : {place}.",
+    'From the folder name “{text}”: {place}. Also named: {others}.': "D'après le nom du dossier « {text} » : {place}. Aussi cité : {others}.",
+    'Taken {minutes} min from {file}, which has a position.': 'Prise à {minutes} min de {file}, qui a une position.',
+    # --- Places and AI
+    'Add your {ai} key in Settings first.': "Ajoutez d'abord votre clé {ai} dans les Paramètres.",
+    '{model}: ${inp} in, ${out} out per million tokens': '{model} : {inp} $ en entrée, {out} $ en sortie par million de jetons',
+    'Estimated cost: at most {usd} US dollars.': 'Coût estimé : au plus {usd} dollars US.',
+    'AI for places': 'IA pour les lieux',
+    'Asking {ai}…': 'Question à {ai}…',
+    'Each photo is sent small, without its metadata, with every face covered by a grey box.': 'Chaque photo est envoyée en petit, sans ses métadonnées, chaque visage caché par un rectangle gris.',
+    'Prices checked on {date}. Keys are kept in Windows Credential Manager. Faces are never sent: they are covered before a photo leaves this computer.': "Prix vérifiés le {date}. Les clés sont gardées dans le Gestionnaire d'identification de Windows. Les visages ne sont jamais envoyés : ils sont cachés avant qu'une photo quitte cet ordinateur.",
+    'Ask {ai} where the photos without a place were taken…': 'Demander à {ai} où les photos sans lieu ont été prises…',
+    '{ai} key': 'Clé {ai}',
+    'Settings': 'Paramètres',
+    '{ai} model': 'Modèle {ai}',
+    'Every photo has a place or a proposal.': 'Chaque photo a un lieu ou une proposition.',
 }
 
 PLURALS = {
+    'Send {n} photo to {ai} ({model})?': ('Envoyer {n} photo à {ai} ({model}) ?', 'Envoyer {n} photos à {ai} ({model}) ?'),
     "{n} photo": ("{n} photo", "{n} photos"),
     "Write {n} accepted change…": ("Écrire {n} modification acceptée…", "Écrire {n} modifications acceptées…"),
     "Write {n} file": ("Écrire {n} fichier", "Écrire {n} fichiers"),

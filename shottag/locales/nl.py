@@ -54,8 +54,7 @@ MESSAGES = {
     "The file has no date.": "Het bestand heeft geen datum.",
     "The camera's clock was never set ({old}).": "De klok van het toestel werd nooit ingesteld ({old}).",
     "The file says {old}, outside the folder's dates.": "Het bestand zegt {old}, buiten de datums van de map.",
-    "From the folder name “{text}”.": "Uit de mapnaam ‘{text}’.",
-    "Recognised from the scenery by {ai}.": "Herkend aan het landschap door {ai}.",
+    'Recognised from the scenery by {ai}: {place}.': 'Herkend aan het landschap door {ai}: {place}.',
     "From Google Takeout.": "Uit Google Takeout.",
     "Face matches {name} ({score} %).": "Gezicht herkend: {name} ({score} %).",
     # --- Results of a write
@@ -80,9 +79,26 @@ MESSAGES = {
     'Faces are read on the graphics card (CUDA), on this computer only.': 'Gezichten worden gelezen door de grafische kaart (CUDA), alleen op deze computer.',
     'No usable NVIDIA graphics card: faces are read on the processor, much slower.': 'Geen bruikbare NVIDIA-grafische kaart: gezichten worden door de processor gelezen, veel trager.',
     'Looking for faces…': 'Gezichten zoeken…',
+    'From the folder name “{text}”: {place}.': 'Uit de mapnaam ‘{text}’: {place}.',
+    'From the folder name “{text}”: {place}. Also named: {others}.': 'Uit de mapnaam ‘{text}’: {place}. Ook genoemd: {others}.',
+    'Taken {minutes} min from {file}, which has a position.': 'Genomen {minutes} min na of voor {file}, dat een positie heeft.',
+    # --- Places and AI
+    'Add your {ai} key in Settings first.': 'Voeg eerst je {ai}-sleutel toe bij Instellingen.',
+    '{model}: ${inp} in, ${out} out per million tokens': '{model}: {inp} $ invoer, {out} $ uitvoer per miljoen tokens',
+    'Estimated cost: at most {usd} US dollars.': 'Geschatte kost: hoogstens {usd} Amerikaanse dollar.',
+    'AI for places': 'AI voor plaatsen',
+    'Asking {ai}…': '{ai} wordt gevraagd…',
+    'Each photo is sent small, without its metadata, with every face covered by a grey box.': 'Elke foto wordt klein verstuurd, zonder metadata, met elk gezicht bedekt door een grijs vak.',
+    'Prices checked on {date}. Keys are kept in Windows Credential Manager. Faces are never sent: they are covered before a photo leaves this computer.': 'Prijzen nagekeken op {date}. Sleutels worden bewaard in Windows Referentiebeheer. Gezichten worden nooit verstuurd: ze worden bedekt voor een foto deze computer verlaat.',
+    'Ask {ai} where the photos without a place were taken…': "{ai} vragen waar de foto's zonder plaats genomen zijn…",
+    '{ai} key': '{ai}-sleutel',
+    'Settings': 'Instellingen',
+    '{ai} model': '{ai}-model',
+    'Every photo has a place or a proposal.': 'Elke foto heeft een plaats of een voorstel.',
 }
 
 PLURALS = {
+    'Send {n} photo to {ai} ({model})?': ('{n} foto naar {ai} ({model}) sturen?', "{n} foto's naar {ai} ({model}) sturen?"),
     "{n} photo": ("{n} foto", "{n} foto's"),
     "Write {n} accepted change…": ("{n} aanvaarde wijziging schrijven…", "{n} aanvaarde wijzigingen schrijven…"),
     "Write {n} file": ("{n} bestand schrijven", "{n} bestanden schrijven"),

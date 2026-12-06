@@ -100,12 +100,14 @@ def make_photo(path, w=64, h=48, date=None, gps=None, color=(200, 80, 40), fmt=N
         ex.get_ifd(0x8769)[36867] = date
         ex.get_ifd(0x8769)[36868] = date
     if gps:
+        from PIL.TiffImagePlugin import IFDRational
+
         def dms(v):
             v = abs(v)
             d = int(v)
             m = int((v - d) * 60)
             s = round(((v - d) * 60 - m) * 60 * 1000)
-            return ((d, 1), (m, 1), (s, 1000))
+            return (IFDRational(d, 1), IFDRational(m, 1), IFDRational(s, 1000))
         g = ex.get_ifd(0x8825)
         g[1] = "N" if gps[0] >= 0 else "S"
         g[2] = dms(gps[0])

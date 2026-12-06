@@ -49,7 +49,7 @@ class Actions:
 def test_500_proposals_in_one_folder_in_at_most_3_actions(window, big_folder):
     window.load_folder(big_folder, show_progress=False)
     page = window.pages[0]
-    assert len(window.proposals) == 503
+    assert len([p for p in window.proposals if p.field == "date"]) == 503
     act = Actions()
     corse = [i for i in range(page.groups.count()) if "Corse" in page.groups.item(i).text()][0]
     act.click_item(page.groups, corse)

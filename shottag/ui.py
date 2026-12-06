@@ -368,6 +368,80 @@ class PeoplePage(ReviewPage):
         self.win.update_people()
 
 
+class PlacesPage(ReviewPage):
+    """The review page for positions, with the AI question for photos still without one."""
+
+    def __init__(self, win, fields, grouping):
+        super().__init__(win, fields, grouping)
+        self.ai_button = QPushButton()
+        self.ai_button.setObjectName("ask_ai")
+        self.ai_button.clicked.connect(lambda: self.win.ask_ai())
+        self.layout().insertWidget(0, self.ai_button, 0, Qt.AlignLeft)
+        self.retranslate()
+
+    def retranslate(self):
+        super().retranslate()
+        if hasattr(self, "ai_button"):
+            from . import ai
+            self.ai_button.setText(tr("Ask {ai} where the photos without a place were taken…").format(
+                ai=ai.PROVIDERS[self.win.settings["place_ai"]]["label"]))
+
+
+class SettingsDialog(QDialog):
+    """AI for places: which one, which model, the keys (kept in Windows Credential Manager)."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        from PySide6.QtWidgets import QFormLayout, QLineEdit
+        from . import ai, keys
+        self.win = win
+        self.setWindowTitle(tr("Settings"))
+        form = QFormLayout(self)
+        self.provider = QComboBox()
+        self.provider.setObjectName("provider")
+        for code, p in ai.PROVIDERS.items():
+            self.provider.addItem(p["label"], code)
+        self.provider.setCurrentIndex(list(ai.PROVIDERS).index(win.settings["place_ai"]))
+        form.addRow(tr("AI for places"), self.provider)
+        self.models, self.keys = {}, {}
+        for code, p in ai.PROVIDERS.items():
+            box = QComboBox()
+            box.setObjectName(f"model_{code}")
+            for m in p["models"]:
+                pr = ai.price(code, m)
+                box.addItem(tr("{model}: ${inp} in, ${out} out per million tokens").format(
+                    model=m, inp=f"{pr['input']:.2f}", out=f"{pr['output']:.2f}"), m)
+            box.setCurrentIndex(max(0, list(p["models"]).index(win.settings[f"{code}_model"]))
+                                if win.settings[f"{code}_model"] in p["models"] else 0)
+            self.models[code] = box
+            form.addRow(tr("{ai} model").format(ai=p["label"]), box)
+            k = QLineEdit(keys.get(code))
+            k.setObjectName(f"key_{code}")
+            k.setEchoMode(QLineEdit.Password)
+            self.keys[code] = k
+            form.addRow(tr("{ai} key").format(ai=p["label"]), k)
+        note = QLabel(tr("Prices checked on {date}. Keys are kept in Windows Credential Manager. "
+                         "Faces are never sent: they are covered before a photo leaves this computer.")
+                      .format(date=ai.PRICES_CHECKED))
+        note.setWordWrap(True)
+        form.addRow(note)
+        box = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        box.accepted.connect(self.save)
+        box.rejected.connect(self.reject)
+        form.addRow(box)
+
+    def save(self):
+        from . import keys
+        s = self.win.settings
+        s["place_ai"] = self.provider.currentData()
+        for code, box in self.models.items():
+            s[f"{code}_model"] = box.currentData()
+            keys.set(code, self.keys[code].text())
+        settings.save(s)
+        self.accept()
+        self.win.retranslate()
+
+
 class JournalPage(QWidget):
     def __init__(self, win):
         super().__init__()
@@ -496,13 +570,18 @@ class MainWindow(QMainWindow):
         top.addWidget(self.choose_button)
         top.addWidget(self.folder_label, 1)
         top.addWidget(self.mode_box)
+        self.settings_button = QPushButton()
+        self.settings_button.setObjectName("settings")
+        self.settings_button.clicked.connect(lambda: SettingsDialog(self).exec())
+        top.addWidget(self.settings_button)
         top.addWidget(self.lang_box)
         lay.addLayout(top)
         self.tabs = QTabWidget()
         self.pages = []
         self._face_model = self._face_index = None
         for title, fields, grouping in PAGES:
-            pg = (PeoplePage if grouping == "person" else ReviewPage)(self, fields, grouping)
+            cls = PeoplePage if grouping == "person" else PlacesPage if P.GPS in fields else ReviewPage
+            pg = cls(self, fields, grouping)
             pg._title = title
             self.pages.append(pg)
             self.tabs.addTab(pg, "")
@@ -525,6 +604,7 @@ class MainWindow(QMainWindow):
     def retranslate(self):
         self.setWindowTitle(f"{config.APP} {config.VERSION}")
         self.choose_button.setText(tr("Choose folder…"))
+        self.settings_button.setText(tr("Settings"))
         self.folder_label.setText(str(self.root) if self.root else tr("No folder chosen"))
         self.mode_box.blockSignals(True)
         self.mode_box.clear()
@@ -610,7 +690,8 @@ class MainWindow(QMainWindow):
         self.items = scan.scan(self.root, progress, (lambda: dlg.wasCanceled()) if dlg else (lambda: False), et=self.et)
         if dlg:
             dlg.close()
-        self.set_proposals(P.propose_dates(self.items))
+        from . import places
+        self.set_proposals(P.propose_dates(self.items) + places.propose_gps(self.items))
 
     def set_proposals(self, proposals):
         self.proposals = P.number(proposals)
@@ -651,6 +732,44 @@ class MainWindow(QMainWindow):
         done = sum(pl.message.startswith("Written") for pl in plans)
         self.status.setText(ntr("{n} file written.", "{n} files written.", done).format(n=done))
         return batch
+
+    # --- AI for places
+    def ask_ai(self, confirm=None, transport=None):
+        """Photos with no position and no proposal for one: count, cost, the user's yes, then the
+        question. Returns the number of new proposals, or None when nothing was sent."""
+        from . import ai, keys
+        proposed = {p.path for p in self.proposals if p.field == P.GPS and p.status != "rejected"}
+        todo = [i for i in self.items if i.kind == "photo" and not i.gps and str(i.path) not in proposed]
+        if not todo:
+            QMessageBox.information(self, tr("Places"), tr("Every photo has a place or a proposal."))
+            return None
+        provider = self.settings["place_ai"]
+        model = self.settings[f"{provider}_model"]
+        key = keys.get(provider)
+        label = ai.PROVIDERS[provider]["label"]
+        if not key:
+            QMessageBox.warning(self, tr("Places"), tr("Add your {ai} key in Settings first.").format(ai=label))
+            return None
+        est = ai.estimate(todo, provider, model)
+        text = (ntr("Send {n} photo to {ai} ({model})?", "Send {n} photos to {ai} ({model})?", len(todo))
+                .format(n=len(todo), ai=label, model=model) + "\n\n" +
+                tr("Estimated cost: at most {usd} US dollars.").format(usd=f"{est.usd:.2f}") + "\n" +
+                tr("Each photo is sent small, without its metadata, with every face covered by a grey box."))
+        yes = confirm(text) if confirm else QMessageBox.question(self, tr("Places"), text) == QMessageBox.Yes
+        if not yes:
+            return None
+        approval = ai.approve(est)
+        dlg = QProgressDialog(tr("Asking {ai}…").format(ai=label), tr("Stop"), 0, len(todo), self)
+        dlg.setWindowModality(Qt.WindowModal)
+
+        def progress(done, total):
+            dlg.setValue(done)
+            QApplication.processEvents()
+        props, errors = ai.ask(todo, approval, key, self.face_model(), transport, progress, dlg.wasCanceled)
+        dlg.close()
+        self.last_ai_errors = errors
+        self.set_proposals(self.proposals + props)
+        return len(props)
 
     def closeEvent(self, e):
         self.et.close()

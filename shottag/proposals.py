@@ -14,8 +14,10 @@ WHY = {
     "missing": N_("The file has no date."),
     "camera_default": N_("The camera's clock was never set ({old})."),
     "outside": N_("The file says {old}, outside the folder's dates."),
-    "folder_place": N_("From the folder name “{text}”."),
-    "scenery": N_("Recognised from the scenery by {ai}."),
+    "folder_place": N_("From the folder name “{text}”: {place}."),
+    "folder_places": N_("From the folder name “{text}”: {place}. Also named: {others}."),
+    "neighbour": N_("Taken {minutes} min from {file}, which has a position."),
+    "scenery": N_("Recognised from the scenery by {ai}: {place}."),
     "takeout": N_("From Google Takeout."),
     "face": N_("Face matches {name} ({score} %)."),
 }

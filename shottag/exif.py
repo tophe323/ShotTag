@@ -47,6 +47,14 @@ class ExifTool:
                 self.proc.kill()
         self.proc = None
 
+    def kill(self):
+        if self.proc:
+            try:
+                self.proc.kill()
+            except OSError:
+                pass
+        self.proc = None
+
     def __enter__(self):
         self.start()
         return self
@@ -79,7 +87,12 @@ class ExifTool:
         if not paths:
             return []
         args = ["-json", "-n", "-struct", *extra, *(f"-{t}" for t in tags), *map(str, paths)]
-        out, err = self.execute(*args)
+        try:
+            out, err = self.execute(*args)
+        except (OSError, ExifToolError):
+            # The ExifTool process ended under us. Reading changes nothing: start it again once.
+            self.kill()
+            out, err = self.execute(*args)
         if not out.strip():
             return []
         try:
