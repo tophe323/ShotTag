@@ -10,6 +10,15 @@ def selftest(out):
             result["exiftool"] = et.version()
         g = geocode.Gazetteer()
         result["malaga"] = [g.find("Malaga")[0].name, g.find("Malaga")[0].country]
+        result["address"] = g.address(36.68604772, 27.37375108)     # needs the bundled country borders
+        from PySide6.QtWidgets import QApplication
+        from shottag import theme, ui, config
+        app = QApplication.instance() or QApplication([])
+        theme.apply_theme(app)
+        w = ui.MainWindow()                                          # the window builds: Qt, theme, languages
+        result["window"] = [w.windowTitle(), w.page_titles()]
+        w.et.close()
+        result["version"] = config.VERSION
         m = faces.FaceModel()
         result["face_providers"] = m.det.get_providers()
         result["gpu"] = m.gpu
