@@ -1,6 +1,6 @@
 """Fixed rules of the tool. Not user settings."""
 APP = "ShotTag"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 PHOTO_EXT = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".heic", ".heif", ".webp", ".dng", ".cr2", ".cr3",
              ".nef", ".arw", ".orf", ".rw2", ".raf", ".gif"}
