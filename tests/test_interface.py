@@ -119,3 +119,43 @@ def test_every_page_in_each_language(window, big_folder, code):
     if code == "nl":
         assert texts[1] == "Datums"
     window.lang_box.setCurrentIndex(0)
+
+
+def test_journal_page_undoes_from_the_copy_when_the_main_journal_is_lost(qapp_instance, tmp_path):
+    from shottag.ui import MainWindow
+    from shottag import tools
+    lib = tmp_path / "lib"
+    for i in range(2):
+        make_photo(lib / "2018-06-02 Mariage" / f"p{i}.jpg", seed=i)
+    before = tree_hashes(lib)
+    w = MainWindow()
+    w.lang_box.setCurrentIndex(0)
+    w.settings["mode"] = "infile"
+    w.load_folder(lib, show_progress=False)
+    for p in w.proposals:
+        p.status = "accepted"
+    assert w.write_accepted(confirm=lambda dlg: True)
+    w.close()
+    w._journal.close()
+    (tools.app_data() / "journal.sqlite").unlink()          # the journal on C: is lost
+    w2 = MainWindow()
+    w2.lang_box.setCurrentIndex(0)
+    w2.load_folder(lib, show_progress=False)
+    page = w2.journal_page
+    page.reload()
+    assert page.table.rowCount() == 1
+    assert "journal copy beside the photos" in page.table.item(0, 2).text()
+    page.table.setCurrentCell(0, 0)
+    from PySide6.QtWidgets import QMessageBox
+    import pytest as _pytest
+    mp = _pytest.MonkeyPatch()
+    mp.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
+    mp.setattr(QMessageBox, "information", lambda *a, **k: None)
+    try:
+        page.undo()
+    finally:
+        mp.undo()
+    after = tree_hashes(lib)
+    assert {k: v for k, v in after.items() if not k.startswith(".shottag")} == before
+    w2.close()
+    i18n.set_language("en")

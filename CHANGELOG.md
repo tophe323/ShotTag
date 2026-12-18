@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Before a written file replaces the original, its picture or video data is compared with the
+  original's, without metadata. Any difference, or a file type the check cannot read, leaves the
+  original untouched and marks the file failed, in red.
+- A copy of the journal is kept beside the photos (hidden `.shottag` folder) after each batch.
+  Undo works from it when the journal on this computer is lost. It holds metadata, never photos.
+
 ## 0.2.0 (2026-12-07), first public release
 
 0.1.0 was never published.

@@ -33,6 +33,9 @@ MESSAGES = [N_(t) for t in (
     "Not restored: the file changed after ShotTag wrote it.",
     "Not restored: its backup is missing or damaged.",
     "Not restored: the restored file does not match the original's hash.",
+    # why an in-file write was stopped before it replaced the original (shown inside "Failed...")
+    "the picture or video data would have changed, so the original was left as it was",
+    "the picture could not be checked in this type of file, so the original was left as it was",
 )]
 
 
@@ -236,6 +239,64 @@ def compare(fp, it):
 CHUNK = 1 << 20
 
 
+def _gif_picture(data):
+    """A GIF's picture without its metadata: everything except comment blocks and the XMP
+    application block, which are where ExifTool writes. None if the file is not a GIF."""
+    if data[:6] not in (b"GIF87a", b"GIF89a"):
+        return None
+    # "GIF87a" and "GIF89a" are the same picture: ExifTool moves an 87a file to 89a when it adds XMP
+    out = bytearray(b"GIF" + data[6:13])
+    i = 13
+    flags = data[10]
+    if flags & 0x80:
+        n = 3 * (2 << (flags & 7))
+        out += data[i:i + n]
+        i += n
+
+    def sub_blocks(j):
+        while True:
+            size = data[j]
+            j += 1 + size
+            if size == 0:
+                return j
+    while i < len(data):
+        kind = data[i]
+        if kind == 0x3B:                        # trailer
+            out += b";"
+            return bytes(out)
+        if kind == 0x21:                        # extension: label, then sub-blocks
+            label = data[i + 1]
+            end = sub_blocks(i + 2)
+            metadata = label == 0xFE or (label == 0xFF and data[i + 3:i + 11] == b"XMP Data")
+            if not metadata:
+                out += data[i:end]
+            i = end
+        elif kind == 0x2C:                      # image: descriptor, local colours, LZW data
+            f = data[i + 9]
+            j = i + 10
+            if f & 0x80:
+                j += 3 * (2 << (f & 7))
+            end = sub_blocks(j + 1)
+            out += data[i:end]
+            i = end
+        else:
+            return None                          # not a GIF block: cannot be checked
+    return None
+
+
+def picture_hash(et, path):
+    """SHA-256 of the picture or video data alone, without metadata, or None when it cannot be
+    computed. ExifTool's ImageDataHash covers JPEG, TIFF and TIFF-based RAW, PNG, WebP, HEIC,
+    CR3, RAF, MOV and MP4; GIF is read here."""
+    path = Path(path)
+    if path.suffix.lower() == ".gif":
+        pic = _gif_picture(path.read_bytes())
+        return hashlib.sha256(pic).hexdigest() if pic else None
+    out, _err = et.execute("-api", "ImageHashType=SHA256", "-s3", "-ImageDataHash", str(path))
+    h = out.strip()
+    return h if len(h) == 64 else None
+
+
 def _first_difference(x, y):
     """Index of the first byte where x and y differ, within their common length."""
     n = min(len(x), len(y))
@@ -336,7 +397,23 @@ def apply(plans, journal=None, et=None, root="", progress=None, size_of=None):
     finally:
         if own:
             et.close()
+    keep_copy(journal, batch)
     return batch
+
+
+def keep_copy(journal, batch):
+    """After a batch (or its undo): the folder's batches are copied beside the photos, so undo
+    still works if the journal on this computer is lost. A copy that cannot be written (a read-only
+    drive) does not stop anything; journal.copy_error says why."""
+    journal.copy_error = None
+    root = journal.batch_root(batch)
+    if not root:
+        return None
+    try:
+        return journal.export(root)
+    except Exception as e:      # read-only folder, full disk, locked file
+        journal.copy_error = str(e)
+        return None
 
 
 def _apply_one(fp, journal, et, batch, size_of):
@@ -390,6 +467,13 @@ def _apply_one(fp, journal, et, batch, size_of):
         probs = compare(fp, read_back(et, new, fp.kind))
         if probs:
             raise exif.ExifToolError("; ".join(probs))
+        # The picture itself must be untouched: compared without metadata, before anything is replaced
+        old_pic, new_pic = picture_hash(et, fp.path), picture_hash(et, new)
+        if not old_pic or not new_pic:
+            raise exif.ExifToolError("the picture could not be checked in this type of file, "
+                                     "so the original was left as it was")
+        if old_pic != new_pic:
+            raise exif.ExifToolError("the picture or video data would have changed, so the original was left as it was")
         if sha256(fp.path) != before:
             raise exif.ExifToolError("the file changed while it was being written")
         pre, suf = changed_span(fp.path, new)
@@ -448,4 +532,5 @@ def undo(batch, journal=None):
         out.append((e["path"], "Restored."))
     if all(m == "Restored." for _, m in out):
         journal.mark_batch_undone(batch)
+    keep_copy(journal, batch)
     return out

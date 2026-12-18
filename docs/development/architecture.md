@@ -48,7 +48,7 @@ flowchart LR
 | `ai.py` | The scenery question to Gemini or Claude: prices, cost estimate, the approval it needs, the image that is sent (faces covered, no metadata). |
 | `takeout.py` | Finds each file's Google Takeout JSON despite Takeout's name quirks and turns it into proposals. |
 | `writer.py` | Dry run (`plan`), write with read-back and journal (`apply`), and `undo`. |
-| `journal.py` | SQLite journal: each file's old values, hashes before and after, the sidecar's old bytes, or for an in-file write only the byte range that changed (no copy of the file). |
+| `journal.py` | SQLite journal: each file's old values, hashes before and after, the sidecar's old bytes, or for an in-file write only the byte range that changed (no copy of the file). After each batch, the folder's batches are copied to `.shottag/journal.sqlite` beside the photos. |
 | `keys.py` | API keys in Windows Credential Manager. |
 | `settings.py` | The user's choices in `settings.json`. |
 

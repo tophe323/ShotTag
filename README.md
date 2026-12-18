@@ -30,7 +30,12 @@ You choose one of two ways:
 
 - **In the file** (default). Only the metadata changes; the picture data stays byte for byte the
   same. No copy of your photos is made: the journal keeps only the old metadata (about 1% of a
-  photo, less for a video), which is enough for Undo to rebuild each file exactly. Programs that never look for
+  photo, less for a video), which is enough for Undo to rebuild each file exactly.
+  Before a written file replaces the original, ShotTag compares the picture or video data of
+  both, without metadata. If they differ, or the check cannot run for that type of file, the
+  original stays as it was and the file is marked in red.
+  After each batch, a copy of the journal goes into a hidden `.shottag` folder beside the photos.
+  If the journal on this computer is lost, Undo works from that copy. Programs that never look for
   a sidecar still see the values: Windows Explorer shows the date, the position and the stars.
 - **Beside each file**: `photo.jpg.xmp`, read by digiKam, darktable, Immich and others.
   The photo itself is never opened for writing. Use this for camera RAW files, and for videos

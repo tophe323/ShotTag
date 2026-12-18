@@ -61,6 +61,13 @@ def country_name(cc):
         return cc
 
 
+def result_text(p):
+    """What happened when a proposal was written, in the interface language. The reason inside a
+    "Failed..." message is translated too when ShotTag wrote it (ExifTool's own words are not)."""
+    args = {k: tr(v) if isinstance(v, str) else v for k, v in getattr(p, "result_args", {}).items()}
+    return tr(p.result).format(**args)
+
+
 def why_text(p):
     t = P.WHY.get(p.why, p.why)
     args = dict(p.why_args)
@@ -113,7 +120,7 @@ class ProposalTable(QAbstractTableModel):
             return [Path(p.path).name, show_value(p.field, p.old), show_value(p.field, p.new), why_text(p),
                     tr(STATUS[p.status])][c]
         if role == Qt.ToolTipRole:
-            return p.path if c == 0 else (tr(p.result).format(**getattr(p, "result_args", {})) if p.result and c == 4 else None)
+            return p.path if c == 0 else (result_text(p) if p.result and c == 4 else None)
         if role == theme.PILL_ROLE and c == 4:
             return p.status
 
@@ -599,16 +606,23 @@ class JournalPage(QWidget):
 
     def reload(self):
         j = self.win.journal()
-        rows = j.batches()
+        rows = [(b, "main") for b in j.batches()]
+        # Batches known only to the journal copy beside the photos (the journal on C: was lost or reset)
+        copy = self.win.folder_journal()
+        if copy:
+            mine = {b["uid"] for b, _ in rows}
+            rows += [(b, "copy") for b in copy.batches() if b["uid"] not in mine]
         self.table.setColumnCount(5)
         self.table.setHorizontalHeaderLabels([tr("Batch"), tr("When"), tr("Where"), tr("Files written"), tr("Undone")])
         self.table.setRowCount(len(rows))
-        for r, b in enumerate(rows):
-            mode = dict(MODES).get(b["mode"], b["mode"])
-            for c, v in enumerate([str(b["id"]), b["started"].replace("T", " "), tr(mode), str(b["written"]),
+        for r, (b, source) in enumerate(rows):
+            mode = tr(dict(MODES).get(b["mode"], b["mode"]))
+            if source == "copy":
+                mode += "  " + tr("(from the journal copy beside the photos)")
+            for c, v in enumerate([str(b["id"]), b["started"].replace("T", " "), mode, str(b["written"]),
                                    (b["undone"] or "").replace("T", " ")]):
                 it = QTableWidgetItem(v)
-                it.setData(Qt.UserRole, b["id"])
+                it.setData(Qt.UserRole, (source, b["id"]))
                 self.table.setItem(r, c, it)
         self.table.resizeColumnsToContents()
 
@@ -616,11 +630,11 @@ class JournalPage(QWidget):
         it = self.table.currentItem()
         if not it:
             return
-        batch = it.data(Qt.UserRole)
+        source, batch = it.data(Qt.UserRole)
         if QMessageBox.question(self, tr("Undo"), tr("Put back every file of batch {n} as it was before?").format(n=batch)) \
                 != QMessageBox.Yes:
             return
-        results = writer.undo(batch, self.win.journal())
+        results = writer.undo(batch, self.win.journal() if source == "main" else self.win.folder_journal())
         ok = sum(m == "Restored." for _, m in results)
         bad = [f"{Path(p).name}: {tr(m)}" for p, m in results if m != "Restored."]
         msg = ntr("{n} file restored.", "{n} files restored.", ok).format(n=ok)
@@ -1005,6 +1019,17 @@ class MainWindow(QMainWindow):
             self._journal = journal_mod.Journal()
         return self._journal
 
+    def folder_journal(self):
+        """The journal copy beside the photos of the open folder, if there is one."""
+        if not self.root:
+            return None
+        path = journal_mod.copy_path(self.root)
+        if not path.is_file():
+            return None
+        if getattr(self, "_folder_journal", None) is None or self._folder_journal.path != path:
+            self._folder_journal = journal_mod.Journal(path)
+        return self._folder_journal
+
     def face_model(self):
         if self._face_model is None:
             from . import faces
@@ -1106,7 +1131,15 @@ class MainWindow(QMainWindow):
         self.journal_page.reload()
         self._address_after_write(plans)
         done = sum(pl.message.startswith("Written") for pl in plans)
-        self.status.setText(ntr("{n} file written.", "{n} files written.", done).format(n=done))
+        text = ntr("{n} file written.", "{n} files written.", done).format(n=done)
+        failed = sum(not pl.message.startswith("Written") for pl in plans)
+        if failed:
+            text += "  " + ntr("{n} file not written: see the red State.", "{n} files not written: see the red State.",
+                               failed).format(n=failed)
+        if getattr(self.journal(), "copy_error", None):
+            text += "  " + tr("The journal copy beside the photos could not be saved: {error}").format(
+                error=self.journal().copy_error)
+        self.status.setText(text)
         return batch
 
     def _address_after_write(self, plans):

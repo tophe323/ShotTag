@@ -112,8 +112,8 @@ def apply_theme(app):
 PILLS = {
     "written": ("#d7f0e4", "#0b6e4f"),
     "accepted": ("#dbeafe", "#1d4ed8"),
-    "rejected": ("#fde2df", "#b42318"),
-    "failed": ("#fdecc8", "#92400e"),
+    "rejected": ("#e8ebef", "#4b5563"),      # your own choice: grey, like ClipShrink's neutral states
+    "failed": ("#fde2df", "#b42318"),        # red, like ClipShrink's "Failed"
     "pending": ("#e8ebef", "#4b5563"),
 }
 PILL_ROLE = Qt.UserRole + 1      # the status code that decides a pill's colour

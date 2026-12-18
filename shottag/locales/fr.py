@@ -119,6 +119,11 @@ MESSAGES = {
     # --- Keywords and place text
     'Looked up offline from the position in the file.': "Trouvé hors ligne d'après la position enregistrée dans le fichier.",
     'Already in the file. Nothing was written.': "Déjà dans le fichier. Rien n'a été écrit.",
+    # --- Picture check and journal copy
+    '(from the journal copy beside the photos)': '(depuis la copie du journal à côté des photos)',
+    'The journal copy beside the photos could not be saved: {error}': "La copie du journal à côté des photos n'a pas pu être enregistrée : {error}",
+    'the picture could not be checked in this type of file, so the original was left as it was': "l'image n'a pas pu être vérifiée dans ce type de fichier, l'original a donc été laissé tel quel",
+    'the picture or video data would have changed, so the original was left as it was': "l'image ou la vidéo aurait changé, l'original a donc été laissé tel quel",
 }
 
 PLURALS = {
@@ -135,4 +140,5 @@ PLURALS = {
     "{n} file written.": ("{n} fichier écrit.", "{n} fichiers écrits."),
     "{n} proposal to review.": ("{n} proposition à vérifier.", "{n} propositions à vérifier."),
     "{n} to review": ("{n} à vérifier", "{n} à vérifier"),
+    '{n} file not written: see the red State.': ("{n} fichier non écrit : voir l'État en rouge.", "{n} fichiers non écrits : voir l'État en rouge."),
 }

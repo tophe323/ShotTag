@@ -2,7 +2,7 @@
 after, and what is needed to put it back: the sidecar's old bytes, or for a file written in
 place only the bytes that changed (its old metadata), never a copy of the whole file.
 SQLite; each entry is on disk before the next file is touched."""
-import datetime as dt, json, sqlite3
+import ctypes, datetime as dt, json, os, sqlite3, uuid
 from pathlib import Path
 from . import tools
 
@@ -15,6 +15,14 @@ CREATE TABLE IF NOT EXISTS entries (
 """
 # Columns added since the first version, added to older journals when they are opened
 LATER_COLUMNS = {"patch": "BLOB", "keep_start": "INTEGER", "keep_end": "INTEGER"}
+LATER_BATCH_COLUMNS = {"uid": "TEXT"}      # names a batch the same way in the journal and in its copies
+COPY_FOLDER = ".shottag"                   # beside the photos; folders starting with a dot are not read as photos
+COPY_NAME = "journal.sqlite"
+
+
+def copy_path(root):
+    """Where the journal copy for a library folder lives."""
+    return Path(root) / COPY_FOLDER / COPY_NAME
 
 
 def now():
@@ -30,12 +38,18 @@ class Journal:
         for col, kind in LATER_COLUMNS.items():
             if col not in have:
                 self.db.execute(f"ALTER TABLE entries ADD COLUMN {col} {kind}")
+        have = {r[1] for r in self.db.execute("PRAGMA table_info(batches)")}
+        for col, kind in LATER_BATCH_COLUMNS.items():
+            if col not in have:
+                self.db.execute(f"ALTER TABLE batches ADD COLUMN {col} {kind}")
+        self.db.execute("UPDATE batches SET uid=lower(hex(randomblob(16))) WHERE uid IS NULL")
 
     def close(self):
         self.db.close()
 
     def new_batch(self, mode, root=""):
-        return self.db.execute("INSERT INTO batches (started, mode, root) VALUES (?,?,?)", (now(), mode, str(root))).lastrowid
+        return self.db.execute("INSERT INTO batches (started, mode, root, uid) VALUES (?,?,?,?)",
+                               (now(), mode, str(root), uuid.uuid4().hex)).lastrowid
 
     def add(self, batch, **e):
         e.setdefault("time", now())
@@ -61,9 +75,47 @@ class Journal:
 
     def batches(self):
         cur = self.db.execute("SELECT b.id, b.started, b.mode, b.root, b.undone, "
-                              "(SELECT COUNT(*) FROM entries e WHERE e.batch=b.id AND e.status='written') "
+                              "(SELECT COUNT(*) FROM entries e WHERE e.batch=b.id AND e.status='written'), b.uid "
                               "FROM batches b ORDER BY b.id DESC")
-        return [dict(id=r[0], started=r[1], mode=r[2], root=r[3], undone=r[4], written=r[5]) for r in cur.fetchall()]
+        return [dict(id=r[0], started=r[1], mode=r[2], root=r[3], undone=r[4], written=r[5], uid=r[6])
+                for r in cur.fetchall()]
+
+    def batch_root(self, batch):
+        r = self.db.execute("SELECT root FROM batches WHERE id=?", (batch,)).fetchone()
+        return r[0] if r else ""
+
+    def export(self, root):
+        """Copies this folder's batches into the journal copy beside the photos
+        (root/.shottag/journal.sqlite), refreshing those already there. Only journal rows go there:
+        old values, hashes and old metadata bytes, never a photo. Returns the copy's path."""
+        dest = copy_path(root)
+        if dest.exists() and self.path.resolve() == dest.resolve():
+            return dest         # this is the copy itself (an undo made from it)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if os.name == "nt":
+            ctypes.windll.kernel32.SetFileAttributesW(str(dest.parent), 0x2)     # hidden, like .git
+        copy = Journal(dest)
+        try:
+            cols = [r[1] for r in self.db.execute("PRAGMA table_info(entries)") if r[1] not in ("id", "batch")]
+            for b in self.db.execute("SELECT id, started, mode, root, undone, uid FROM batches WHERE root=?",
+                                     (str(root),)).fetchall():
+                bid, started, mode, broot, undone, uid = b
+                row = copy.db.execute("SELECT id FROM batches WHERE uid=?", (uid,)).fetchone()
+                copy.db.execute("BEGIN")
+                if row:
+                    did = row[0]
+                    copy.db.execute("UPDATE batches SET undone=? WHERE id=?", (undone, did))
+                    copy.db.execute("DELETE FROM entries WHERE batch=?", (did,))
+                else:
+                    did = copy.db.execute("INSERT INTO batches (started, mode, root, undone, uid) VALUES (?,?,?,?,?)",
+                                          (started, mode, broot, undone, uid)).lastrowid
+                for e in self.db.execute(f"SELECT {','.join(cols)} FROM entries WHERE batch=? ORDER BY id", (bid,)):
+                    copy.db.execute(f"INSERT INTO entries (batch,{','.join(cols)}) VALUES (?{',?' * len(cols)})",
+                                    (did, *e))
+                copy.db.execute("COMMIT")
+        finally:
+            copy.close()
+        return dest
 
     def mark_undone(self, entry_id):
         self.db.execute("UPDATE entries SET undone=? WHERE id=?", (now(), entry_id))

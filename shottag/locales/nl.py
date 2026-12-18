@@ -119,6 +119,11 @@ MESSAGES = {
     # --- Keywords and place text
     'Looked up offline from the position in the file.': 'Offline opgezocht aan de hand van de positie in het bestand.',
     'Already in the file. Nothing was written.': 'Staat al in het bestand. Er is niets geschreven.',
+    # --- Picture check and journal copy
+    '(from the journal copy beside the photos)': "(uit de kopie van het logboek naast de foto's)",
+    'The journal copy beside the photos could not be saved: {error}': "De kopie van het logboek naast de foto's kon niet worden opgeslagen: {error}",
+    'the picture could not be checked in this type of file, so the original was left as it was': 'het beeld kon in dit soort bestand niet worden gecontroleerd, dus het origineel is gelaten zoals het was',
+    'the picture or video data would have changed, so the original was left as it was': 'het beeld of de video zou veranderd zijn, dus het origineel is gelaten zoals het was',
 }
 
 PLURALS = {
@@ -135,4 +140,5 @@ PLURALS = {
     "{n} file written.": ("{n} bestand geschreven.", "{n} bestanden geschreven."),
     "{n} proposal to review.": ("{n} voorstel na te kijken.", "{n} voorstellen na te kijken."),
     "{n} to review": ("{n} na te kijken", "{n} na te kijken"),
+    '{n} file not written: see the red State.': ('{n} bestand niet geschreven: zie de rode Status.', '{n} bestanden niet geschreven: zie de rode Status.'),
 }
