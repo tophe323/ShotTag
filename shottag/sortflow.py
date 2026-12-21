@@ -97,6 +97,8 @@ class Flow:
                 items = scan.read_items(moved, folder, self.et)
                 props = [P.Proposal(str(i.path), P.EVENT, folder.name, status="accepted") for i in items
                          if i.event != folder.name]
+                if ev.away:          # an album away from home: "Travel" as a keyword, in your language
+                    props += [P.Proposal(str(i.path), P.TAGS, ["Travel"], status="accepted") for i in items]
                 if props:
                     plans = writer.plan(props, {str(i.path): i for i in items}, mode)
                     done.batches.append(writer.apply(plans, journal, self.et, root=self.root))

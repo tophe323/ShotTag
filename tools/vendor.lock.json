@@ -104,6 +104,46 @@
       "sha256": "239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255",
       "folder": "borders",
       "check": "ne_10m_admin_0_countries.geojson"
+    },
+    "siglip_vision_model_fp16": {
+      "version": "google/siglip-base-patch16-224 (Apache-2.0), ONNX by Xenova, revision 46490526",
+      "file": "vision_model_fp16.onnx",
+      "urls": [
+        "https://huggingface.co/Xenova/siglip-base-patch16-224/resolve/4649052661e53c7000355844105f8a1792088239/onnx/vision_model_fp16.onnx"
+      ],
+      "sha256": "7287a8e9cbf4f2eedd66e8dc5cf584be03108f4e4a24331879ac6ef7ac7c878f",
+      "folder": "tags",
+      "check": "vision_model_fp16.onnx"
+    },
+    "siglip_text_model_fp16": {
+      "version": "google/siglip-base-patch16-224 (Apache-2.0), ONNX by Xenova, revision 46490526",
+      "file": "text_model_fp16.onnx",
+      "urls": [
+        "https://huggingface.co/Xenova/siglip-base-patch16-224/resolve/4649052661e53c7000355844105f8a1792088239/onnx/text_model_fp16.onnx"
+      ],
+      "sha256": "ebffbfd71ae11b3f9df5233095815953f44b02ca241c317722edd8c49a9de0f6",
+      "folder": "tags",
+      "check": "text_model_fp16.onnx"
+    },
+    "siglip_tokenizer": {
+      "version": "google/siglip-base-patch16-224 (Apache-2.0), ONNX by Xenova, revision 46490526",
+      "file": "tokenizer.json",
+      "urls": [
+        "https://huggingface.co/Xenova/siglip-base-patch16-224/resolve/4649052661e53c7000355844105f8a1792088239/tokenizer.json"
+      ],
+      "sha256": "4a17c975210be5ab4c36b47d8dae4eefb866dbfb1e676e394aad85dc30a3ae08",
+      "folder": "tags",
+      "check": "tokenizer.json"
+    },
+    "siglip_preprocessor_config": {
+      "version": "google/siglip-base-patch16-224 (Apache-2.0), ONNX by Xenova, revision 46490526",
+      "file": "preprocessor_config.json",
+      "urls": [
+        "https://huggingface.co/Xenova/siglip-base-patch16-224/resolve/4649052661e53c7000355844105f8a1792088239/preprocessor_config.json"
+      ],
+      "sha256": "21ee046a8a52a65e5f9c177bf840bfb39ea66c9c54cf2760630efd58e0a3ec80",
+      "folder": "tags",
+      "check": "preprocessor_config.json"
     }
   }
 }

@@ -47,7 +47,22 @@ is also added as a keyword (IPTC Keywords and XMP `dc:subject`, and Lightroom's
 `hierarchicalSubject` when the file already uses it); keywords already there are kept.
 When a photo has a position, ShotTag proposes its city, province or state, country and country
 code as text (IPTC and XMP), looked up offline in GeoNames and Natural Earth's country borders.
-Place text already in a file is never replaced. Videos (MP4, MOV, M4V, 3GP, GoPro, DJI) get
+Place text already in a file is never replaced.
+A few keywords for what is seen (cat, sea, food, concert...) can be proposed too, in the interface
+language, found on this computer by the SigLIP model on the graphics card; the text inside pictures
+(a number plate, a sign) is read by Windows' own OCR and kept in ShotTag's search index only, not
+written into the files. The search box finds pictures by that text, keywords, people, place, album
+or words like "cat on a sofa".
+
+## Sort my pictures
+
+Point ShotTag at the folder your phone fills (Camera Uploads, DCIM). It groups the pictures into
+events by time and place, and proposes an album folder for each, named after your own pattern
+(set in Settings, found from your existing album folders). Pictures that probably belong but do not
+fit cleanly, such as the ones at the airport the day a trip starts, are asked about with the
+reason. Screenshots, memes and poor pictures are set apart for you to keep or delete. Nothing moves
+before a dry run and your yes; a file is never overwritten; deleting means the Recycle Bin; every
+move can be undone. The album's name is written into each file (XMP-iptcExt:Event). Videos (MP4, MOV, M4V, 3GP, GoPro, DJI) get
 their date and position in the QuickTime tags phones use; AVI, MTS, MPG, WMV and MKV cannot
 hold a position, and ShotTag says so for each such file.
 

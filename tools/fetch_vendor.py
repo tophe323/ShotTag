@@ -65,11 +65,30 @@ def install(item, folder):
     (folder / (MARKER + "-" + item["file"])).write_text(item["sha256"])
 
 
+def coco_test_images():
+    """The labelled COCO images the tag test measures precision on (tests/data/coco_tags.json):
+    each one fetched from cocodataset.org and checked by its SHA-256. Test data only."""
+    import urllib.request
+    listing = json.loads((ROOT / "tests" / "data" / "coco_tags.json").read_text(encoding="utf-8"))
+    out = VENDOR / "coco"
+    out.mkdir(parents=True, exist_ok=True)
+    for r in listing["images"]:
+        f = out / r["file"]
+        if f.exists() and sha256_of(f) == r["sha256"]:
+            continue
+        f.write_bytes(urllib.request.urlopen(r["url"], timeout=60).read())
+        if sha256_of(f) != r["sha256"]:
+            f.unlink()
+            raise SystemExit(f"{r['file']}: checksum differs from tests/data/coco_tags.json")
+    print(f"coco test images: {len(listing['images'])} ready")
+
+
 def main():
     lock = json.loads(LOCK.read_text(encoding="utf-8"))
     for name, item in lock["items"].items():
         install(item, VENDOR / item["folder"])
         print(f"{name}: ready")
+    coco_test_images()
 
 
 if __name__ == "__main__":

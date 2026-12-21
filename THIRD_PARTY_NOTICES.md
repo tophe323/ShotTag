@@ -7,6 +7,10 @@ software and data below. `tools/vendor.lock.json` records the exact files and th
 |---|---|---|---|
 | [ExifTool](https://exiftool.org) 13.65 by Phil Harvey | Reading and writing metadata | Perl Artistic License or GPL | [exiftool.org](https://exiftool.org), [SourceForge](https://sourceforge.net/projects/exiftool/files/) |
 | [InsightFace](https://github.com/deepinsight/insightface) buffalo_l models (`det_10g.onnx`, `w600k_r50.onnx`) | Finding and recognising faces | **Non-commercial research use only** | [insightface releases v0.7](https://github.com/deepinsight/insightface/releases/tag/v0.7) |
+| [SigLIP base patch16-224](https://huggingface.co/google/siglip-base-patch16-224) (Google), ONNX export by [Xenova](https://huggingface.co/Xenova/siglip-base-patch16-224), revision 46490526 | Keywords for what is seen, and search in plain words | Apache-2.0 | Hugging Face |
+| [tokenizers](https://github.com/huggingface/tokenizers) (Hugging Face) | Turns search words into SigLIP's tokens | Apache-2.0 | PyPI |
+| [PyWinRT](https://github.com/pywinrt/pywinrt) packages (winrt-runtime, winrt-Windows.*) | Calls Windows' own OCR engine (Windows.Media.Ocr) for text inside pictures | MIT | PyPI |
+| [COCO 2017 validation](https://cocodataset.org) pictures (239, test data only, never bundled) | Measuring keyword precision in the check | Annotations CC BY 4.0; pictures under their Flickr licences | cocodataset.org |
 | [ONNX Runtime](https://onnxruntime.ai) GPU 1.32 | Running the face models on the graphics card | MIT | [microsoft/onnxruntime](https://github.com/microsoft/onnxruntime) |
 | NVIDIA CUDA runtime and cuDNN libraries (from their PyPI packages) | GPU computing | NVIDIA's licence for redistributable libraries | [pypi.org/project/nvidia-cudnn-cu13](https://pypi.org/project/nvidia-cudnn-cu13/) |
 | [GeoNames](https://www.geonames.org) cities1000, countryInfo, admin1 codes (2026-12-06) | Place names to positions, offline | CC BY 4.0 | [download.geonames.org](https://download.geonames.org/export/dump/) |

@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from . import config, exif, journal as journal_mod, tools
 from .i18n import N_
-from .proposals import DATE, GPS, PEOPLE, FAVOURITE, REGIONS, PLACE, KEYWORDS, EVENT
+from .proposals import DATE, GPS, PEOPLE, FAVOURITE, REGIONS, PLACE, KEYWORDS, EVENT, TAGS
 from .scan import kind_of, sidecar_of
 
 SIDECAR, INFILE = "sidecar", "infile"
@@ -98,6 +98,7 @@ def plan(proposals, items, mode):
             fp.message = "Not possible: a {ext} file cannot store this. Nothing was written."
             fp.message_args = dict(ext=Path(path).suffix.upper().lstrip("."))
         merged = {}
+        seen = []                            # keywords for what is seen, in the interface language
         for p in props:
             if p.field == PEOPLE:
                 merged.setdefault(PEOPLE, list(it.people if it else []))
@@ -111,17 +112,23 @@ def plan(proposals, items, mode):
                 for r in (p.new if isinstance(p.new, list) else [p.new]):
                     if r["name"] not in names:
                         names.append(r["name"])
+            elif p.field == TAGS:
+                from .i18n import tr
+                seen += [tr(t) for t in (p.new if isinstance(p.new, list) else [p.new])]
             elif p.field == PLACE:
                 if not (it and it.place):         # place text already in the file is never overwritten
                     merged[PLACE] = p.new
             else:
                 merged[p.field] = p.new
-        if PEOPLE in merged:
-            # Every name also becomes a keyword, as Lightroom does. Keywords already there stay.
-            kw = list(it.keywords if it else [])
-            added = [n for n in merged[PEOPLE] if n not in kw]
-            if added:
-                merged[KEYWORDS] = kw + added
+        # Every name also becomes a keyword, as Lightroom does, and so does what is seen.
+        # Keywords already there stay, none twice.
+        kw = list(it.keywords if it else [])
+        added = []
+        for n in merged.get(PEOPLE, []) + seen:
+            if n not in kw and n not in added:
+                added.append(n)
+        if added:
+            merged[KEYWORDS] = kw + added
         if it:
             fp.hierarchical = bool(it.hierarchical)
             fp.iptc_utf8 = not it.iptc or it.iptc_utf8

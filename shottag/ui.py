@@ -22,6 +22,7 @@ PAGES = [  # title, fields, grouping
     (N_("Places"), {P.GPS, P.PLACE}, "folder"),
     (N_("People"), {P.PEOPLE, P.REGIONS}, "person"),
     (N_("Favourites"), {P.FAVOURITE}, "folder"),
+    (N_("Keywords"), {P.TAGS}, "folder"),
 ]
 COLUMNS = [N_("File"), N_("Now"), N_("Proposed"), N_("Why"), N_("State")]
 BATCH_KINDS = [("move", N_("Moved into albums")), ("delete", N_("Sent to the Recycle Bin"))]
@@ -46,6 +47,8 @@ def show_value(field, v):
         return ", ".join(r["name"] for r in rs)
     if field == P.KEYWORDS:
         return ", ".join(v)
+    if field == P.TAGS:
+        return ", ".join(tr(t) for t in v)
     if field == P.PLACE:
         parts = [v.get("city"), v.get("state"), v.get("country")]
         text = ", ".join(x for x in parts if x)
@@ -517,6 +520,94 @@ class PlacesPage(ReviewPage):
             from . import ai
             self.ai_button.setText(tr("Ask {ai} where the photos without a place were taken…").format(
                 ai=ai.PROVIDERS[self.win.settings["place_ai"]]["label"]))
+
+
+class KeywordsPage(ReviewPage):
+    """Keywords for what is seen in each picture, found on this computer (SigLIP on the graphics
+    card); the text inside pictures is read too, for search only."""
+
+    def __init__(self, win, fields, grouping, title=""):
+        super().__init__(win, fields, grouping, title)
+        self.find_button = QPushButton()
+        self.find_button.setObjectName("primary")
+        self.find_button.clicked.connect(lambda: self.win.find_keywords())
+        self.device = QLabel()
+        self.device.setObjectName("hint")
+        bar = QHBoxLayout()
+        bar.addWidget(self.find_button)
+        bar.addWidget(self.device, 1)
+        self.layout().insertLayout(2, bar)
+        self.retranslate()
+
+    def retranslate(self):
+        super().retranslate()
+        if hasattr(self, "find_button"):
+            self.find_button.setText(tr("Find keywords and text"))
+            t = getattr(self.win, "_tagger", None)
+            self.device.setText("" if t is None else tr("Read on the graphics card, on this computer only.") if t.gpu
+                                else tr("No usable NVIDIA graphics card was found, so pictures are read on the processor, much more slowly."))
+
+
+class SearchPage(QWidget):
+    """Search results: pictures whose text, keywords, people, place or album match, then the ones
+    that look like the words you typed."""
+
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
+        self.title = QLabel()
+        self.title.setObjectName("title")
+        self.hint = QLabel()
+        self.hint.setObjectName("hint")
+        self.hint.setWordWrap(True)
+        lay.addWidget(self.title)
+        lay.addWidget(self.hint)
+        self.results = QListWidget()
+        self.results.setObjectName("search_results")
+        self.results.setViewMode(QListWidget.IconMode)
+        self.results.setIconSize(QSize(160, 120))
+        self.results.setResizeMode(QListWidget.Adjust)
+        self.results.setSpacing(6)
+        self.results.itemDoubleClicked.connect(self.show_in_folder)
+        lay.addWidget(self.results, 1)
+        self.query = ""
+
+    def retranslate(self):
+        self.title.setText(tr("Search"))
+        if self.query:
+            n = self.results.count()
+            self.hint.setText(ntr("{n} picture for “{q}”. Double-click one to see it in its folder.",
+                                  "{n} pictures for “{q}”. Double-click one to see it in its folder.", n).format(n=n, q=self.query))
+        else:
+            self.hint.setText(tr("Type in the box on the left: text seen in a picture (a number plate, a sign), "
+                                 "a keyword, a person, a place, or words like “cat on a sofa”."))
+
+    def show_results(self, query, paths):
+        from PySide6.QtGui import QIcon
+        self.query = query
+        self.results.clear()
+        for p in paths:
+            it = QListWidgetItem(Path(p).name)
+            reader = QImageReader(str(p))
+            reader.setAutoTransform(True)
+            size = reader.size()
+            if size.isValid():
+                size.scale(QSize(160, 120), Qt.KeepAspectRatio)
+                reader.setScaledSize(size)
+            img = reader.read()
+            if not img.isNull():
+                it.setIcon(QIcon(QPixmap.fromImage(img)))
+            it.setToolTip(str(p))
+            it.setData(Qt.UserRole, str(p))
+            self.results.addItem(it)
+        self.retranslate()
+
+    def show_in_folder(self, item):
+        import subprocess
+        subprocess.Popen(["explorer", "/select,", item.data(Qt.UserRole)])
 
 
 def card_grid():
@@ -995,7 +1086,8 @@ class DryRunDialog(QDialog):
         self.resize(900, 560)
 
 
-STEPS = (N_("Find photos"), N_("Dates"), N_("Places"), N_("People"), N_("Favourites"), N_("Journal and undo"))
+STEPS = (N_("Find photos"), N_("Dates"), N_("Places"), N_("People"), N_("Favourites"), N_("Keywords"),
+         N_("Journal and undo"))
 CHOICES = (
     ("sort", N_("Sort my pictures"),
      N_("From your phone's or camera's folder to albums: ShotTag groups the pictures into events, proposes a folder "
@@ -1114,7 +1206,7 @@ class ReadPage(QWidget):
 
 
 class MainWindow(QMainWindow):
-    READ, JOURNAL, SETTINGS, WELCOME, SORT = 0, 5, 6, 7, 8      # SORT: the first of the six sorting pages
+    READ, JOURNAL, SETTINGS, WELCOME, SORT, SEARCH = 0, 6, 7, 8, 9, 15     # SORT: the first of the six sorting pages
 
     def __init__(self):
         super().__init__()
@@ -1141,6 +1233,14 @@ class MainWindow(QMainWindow):
         name = QLabel(config.APP)
         name.setStyleSheet(theme.RAIL_NAME)
         rv.addWidget(name)
+        from PySide6.QtWidgets import QLineEdit
+        self.search_box = QLineEdit()
+        self.search_box.setObjectName("search_box")
+        self.search_box.setStyleSheet("QLineEdit { background:#2c3a48; color:white; border:1px solid #52606d; "
+                                      "border-radius:8px; padding:6px 8px; }")
+        self.search_box.returnPressed.connect(lambda: self.run_search(self.search_box.text()))
+        rv.addWidget(self.search_box)
+        rv.addSpacing(8)
         self.steps, self.step_checks = [], []
         for n in range(len(STEPS)):
             lab = StepLabel()
@@ -1203,8 +1303,10 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.read_page)
         self.pages = []
         self._face_model = self._face_index = None
+        self._tagger = self._search_index = None
         for title, fields, grouping in PAGES:
-            cls = PeoplePage if grouping == "person" else PlacesPage if P.GPS in fields else ReviewPage
+            cls = PeoplePage if grouping == "person" else PlacesPage if P.GPS in fields else \
+                KeywordsPage if P.TAGS in fields else ReviewPage
             pg = cls(self, fields, grouping, title)
             self.pages.append(pg)
             self.stack.addWidget(pg)
@@ -1223,6 +1325,8 @@ class MainWindow(QMainWindow):
                            sortui.MovePage(self)]
         for pg in self.sort_pages:
             self.stack.addWidget(pg)
+        self.search_page = SearchPage(self)
+        self.stack.addWidget(self.search_page)
         self.retranslate()
         self.resize(1320, 800)
         self.go(self.WELCOME)
@@ -1275,7 +1379,7 @@ class MainWindow(QMainWindow):
             self.stage = i - self.base()
         names = self.step_names()
         on_step = 0 <= i - self.base() < len(names) and i not in (self.SETTINGS, self.WELCOME)
-        self.footer.setVisible(i != self.SETTINGS and i != self.WELCOME)
+        self.footer.setVisible(i not in (self.SETTINGS, self.WELCOME, self.SEARCH))
         self.write_button.setVisible(self.workflow == "metadata")
         last = self.stage >= len(names) - 1
         self.next_button.setVisible(on_step and not last)
@@ -1290,8 +1394,14 @@ class MainWindow(QMainWindow):
         self.mark_steps()
 
     def label_steps(self):
+        names = self.step_names()
         for n, lab in enumerate(self.steps):
-            lab.setText(f"{n + 1}  {tr(self.step_names()[n])}")
+            visible = n < len(names)
+            lab.setVisible(visible)
+            if visible:
+                lab.setText(f"{n + 1}  {tr(names[n])}")
+            else:
+                self.step_checks[n].hide()
 
     def mark_steps(self):
         """The open step is lit; a step that is finished gets its tick."""
@@ -1313,6 +1423,8 @@ class MainWindow(QMainWindow):
                 done = bool(mine) and not any(p.status == "pending" for p in mine)
             elif n == self.READ:
                 done = bool(self.items)
+            if n >= len(self.step_names()):
+                continue
             on = self.base() + n == current
             lab.setObjectName("stepOn" if on else ("stepDone" if done else "stepOff"))
             lab.style().unpolish(lab)
@@ -1329,6 +1441,9 @@ class MainWindow(QMainWindow):
         self.label_steps()
         self.settings_button.setText(tr("Settings"))
         self.start_button.setText(tr("Start page"))
+        self.search_box.setPlaceholderText(tr("Search…"))
+        if hasattr(self, "search_page"):
+            self.search_page.retranslate()
         self.read_page.retranslate()
         for pg in self.pages:
             pg.retranslate()
@@ -1443,9 +1558,69 @@ class MainWindow(QMainWindow):
         if page.done_run and page.done_run.folders:
             self.load_folder(page.done_run.folders)
 
+    # --- Keywords and search
+    def tagger(self):
+        if self._tagger is None:
+            from . import tagger
+            self._tagger = tagger.Tagger()
+        return self._tagger
+
+    def search_index(self):
+        if self._search_index is None:
+            from . import index
+            self._search_index = index.Index()
+        return self._search_index
+
+    def find_keywords(self, show_progress=True):
+        """Keywords for what is seen in each photo, and the text inside, on this computer. Keywords
+        become proposals; the text goes to the search index only."""
+        if not self.items:
+            return 0
+        model = self.tagger()
+        idx = self.search_index()
+        dlg = None
+        if show_progress:
+            dlg = QProgressDialog(tr("Looking at your pictures…"), tr("Stop"), 0, 0, self)
+            dlg.setWindowModality(Qt.WindowModal)
+            dlg.setMinimumDuration(300)
+
+        def progress(done, total):
+            if dlg:
+                dlg.setMaximum(total)
+                dlg.setValue(done)
+            QApplication.processEvents()
+        idx.update(self.items, model, progress, (lambda: dlg.wasCanceled()) if dlg else (lambda: False))
+        if dlg:
+            dlg.close()
+        new = []
+        for it in self.items:
+            if it.kind != "photo":
+                continue
+            kws = [k for k in idx.keywords(it.path) if tr(k) not in it.keywords]
+            if kws:
+                new.append(P.Proposal(str(it.path), P.TAGS, kws, list(it.keywords), "seen", {}, group=it.folder))
+        keep = [p for p in self.proposals if p.field != P.TAGS or p.status != "pending"]
+        have = {(p.path, p.field) for p in keep}
+        self.set_proposals(keep + [p for p in new if (p.path, p.field) not in have])
+        self.pages[4].retranslate()
+        return len(new)
+
+    def run_search(self, query):
+        query = (query or "").strip()
+        if not query:
+            return []
+        try:
+            model = self.tagger()
+        except Exception:
+            model = None                     # words still match without the model
+        paths = self.search_index().search(query, model)
+        self.search_page.show_results(query, paths)
+        self.go(self.SEARCH)
+        return paths
+
     def close_databases(self):
         """Before the data folder moves: nothing may hold its files open."""
-        for attr in ("_journal", "_face_index", "_folder_journal"):
+        for attr in ("_journal", "_face_index", "_folder_journal", "_search_index"):
             db = getattr(self, attr, None)
             if db is not None:
                 db.close()

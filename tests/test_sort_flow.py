@@ -54,6 +54,7 @@ def test_sort_a_camera_folder_then_undo_everything(tmp_path):
         from shottag import scan
         moved = scan.read_items(sorted(folder.glob("*.jpg")), folder, et)
     assert {i.event for i in moved} == {"2024-11-05 au 07 - Week-end à Porto"}
+    assert all("Travel" in i.keywords for i in moved)          # away from home: a trip
     results = sortflow.undo(done, journal.Journal())
     assert all(m == "Restored." for _p, m in results), results
     assert pictures(tmp_path) == before                          # every byte back where it was

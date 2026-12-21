@@ -10,6 +10,7 @@ from .scan import parse_date
 DATE, GPS, PEOPLE, FAVOURITE, REGIONS = "date", "gps", "people", "favourite", "regions"
 PLACE = "place"            # {city, state, country, cc}: the address, as text
 EVENT = "event"            # the album's name (XMP-iptcExt:Event), written when a file joins an album
+TAGS = "tags"              # keywords for what is seen (English keys, written in the interface language)
 KEYWORDS = "keywords"      # never proposed alone: the people's names, added when people are written
 
 # Why a date is proposed. Stored in English, translated when shown.
@@ -25,6 +26,7 @@ WHY = {
     "takeout": N_("From Google Takeout ({file})."),
     "face": N_("Face matches {name} ({score} %)."),
     "address": N_("Looked up offline from the position in the file."),
+    "seen": N_("Seen in the picture, on this computer."),
 }
 
 
