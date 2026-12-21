@@ -25,6 +25,21 @@ PAGES = [  # title, fields, grouping
     (N_("Keywords"), {P.TAGS}, "folder"),
 ]
 COLUMNS = [N_("File"), N_("Now"), N_("Proposed"), N_("Why"), N_("State")]
+# What an empty step says, so a blank page is never left unexplained
+EMPTY = {
+    "Dates": N_("No date to propose. Every file has a date that fits its folder's name, or no folder name gives a "
+                "date (\"2024-11-05 au 07 - Porto\", \"Été 2015\"...)."),
+    "Places": N_("No place to propose. Every file has a position and a place name, or nothing nearby in time, in a "
+                 "camera's GPS track or in a folder name gives one. Photos still without a position can be sent "
+                 "to the AI with the button above."),
+    "People": N_("No one to propose yet. Find the faces with the button above, then name a few: ShotTag proposes those people in "
+                 "your other photos."),
+    "Favourites": N_("No favourite to propose. ShotTag finds favourites only in a Google Takeout export (the .json "
+                     "files Google puts beside each photo). You can also mark favourites while reviewing an album "
+                     "in Sort my pictures."),
+    "Keywords": N_("No keyword proposed yet. Press Find keywords and text: ShotTag looks at each photo on this "
+                   "computer."),
+}
 BATCH_KINDS = [("move", N_("Moved into albums")), ("delete", N_("Sent to the Recycle Bin"))]
 MODES = [("infile", N_("In the file itself")),
          ("sidecar", N_("Beside each file, in a .xmp sidecar (the original is not touched)"))]
@@ -123,8 +138,10 @@ class ProposalTable(QAbstractTableModel):
         p = self.rows[index.row()]
         c = index.column()
         if role == Qt.DisplayRole:
-            return [Path(p.path).name, show_value(p.field, p.old), show_value(p.field, p.new), why_text(p),
-                    tr(STATUS[p.status])][c]
+            now = show_value(p.field, p.old)
+            if p.field == P.PLACE and not p.old and p.why_args.get("gps"):
+                now = show_value(P.GPS, p.why_args["gps"])      # the position is there, only its name is missing
+            return [Path(p.path).name, now, show_value(p.field, p.new), why_text(p), tr(STATUS[p.status])][c]
         if role == Qt.ToolTipRole:
             return p.path if c == 0 else (result_text(p) if p.result and c == 4 else None)
         if role == theme.PILL_ROLE and c == 4:
@@ -199,7 +216,14 @@ class ReviewPage(QWidget):
         lay.setSpacing(10)
         lay.addWidget(self.title, 0)
         lay.addWidget(self.hint, 0)
+        self.empty = QLabel()
+        self.empty.setObjectName("empty_step")
+        self.empty.setWordWrap(True)
+        self.empty.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+        self.empty.setStyleSheet("font-size:14px; padding:24px;")
+        lay.addWidget(self.empty, 0)
         lay.addWidget(split, 1)
+        self._split = split
         self.groups.currentRowChanged.connect(self.show_group)
         self.table.selectionModel().currentRowChanged.connect(self.show_preview)
         for keys, fn in (("A", self.accept_selected), ("Return", self.accept_selected), ("R", self.reject_selected),
@@ -233,6 +257,13 @@ class ReviewPage(QWidget):
         self.group_rows = groups
         self.groups.blockSignals(True)
         self.groups.clear()
+        # a group with nothing left to review leaves the list (accepted changes still count for Write)
+        groups = {k: v for k, v in groups.items() if any(p.status == "pending" for p in v)}
+        self.group_rows = groups
+        none = not groups
+        self.empty.setVisible(none)
+        self._split.setVisible(not none)
+        self.empty.setText(tr(EMPTY[self._title]) if none and self._title in EMPTY else "")
         for k in sorted(groups):
             n = sum(p.status == "pending" for p in groups[k])
             label = Path(k).name if self.grouping == "folder" else k
@@ -324,8 +355,21 @@ class ReviewPage(QWidget):
         img = reader.read()
         if img.isNull():
             self.preview.setText(Path(p.path).name)
-        else:
-            self.preview.setPixmap(QPixmap.fromImage(img))
+            return
+        if p.field == P.REGIONS:            # a red box around the face that is proposed
+            from PySide6.QtGui import QColor, QPainter, QPen
+            from . import faces as F
+            it = next((i for i in self.win.items if str(i.path) == p.path), None)
+            for r in (p.new if isinstance(p.new, list) else [p.new]):
+                u = F.to_upright(r, it.orientation if it else 1)
+                w, h = img.width(), img.height()
+                pad = 0.25                  # a little room around the face, so it is seen whole
+                bw, bh = u["w"] * w * (1 + pad), u["h"] * h * (1 + pad)
+                painter = QPainter(img)
+                painter.setPen(QPen(QColor(220, 30, 30), 3))
+                painter.drawRect(int(u["x"] * w - bw / 2), int(u["y"] * h - bh / 2), int(bw), int(bh))
+                painter.end()
+        self.preview.setPixmap(QPixmap.fromImage(img))
 
 
 class PeoplePage(ReviewPage):
@@ -418,11 +462,14 @@ class PeoplePage(ReviewPage):
     def find_faces(self):
         if not self.win.items:
             return
+        dlg = QProgressDialog(tr("Loading the face model…"), tr("Stop"), 0, 0, self)
+        dlg.setWindowModality(Qt.WindowModal)
+        dlg.setMinimumDuration(0)
+        dlg.show()                       # at once: the model takes a while to load
+        QApplication.processEvents()
         model = self.win.face_model()
         self.show_device()
-        dlg = QProgressDialog(tr("Looking for faces…"), tr("Stop"), 0, 0, self)
-        dlg.setWindowModality(Qt.WindowModal)
-        dlg.setMinimumDuration(300)
+        dlg.setLabelText(tr("Looking for faces…"))
 
         def progress(done, total):
             dlg.setMaximum(total)
@@ -1391,6 +1438,8 @@ class MainWindow(QMainWindow):
             self.next_button.setText(tr("Next: {page}  →").format(page=nxt.lower() if self.stage + 1 < len(names) - 1 else nxt))
         if i == self.JOURNAL:
             self.journal_page.reload()
+        if 1 <= i <= len(self.pages):      # a review step: groups with nothing left to review leave its list
+            self.pages[i - 1].reload()
         if i >= self.SORT:
             self.sort_pages[i - self.SORT].reload()
             self.update_sort_status()
@@ -1583,13 +1632,18 @@ class MainWindow(QMainWindow):
         become proposals; the text goes to the search index only."""
         if not self.items:
             return 0
+        dlg = None
+        if show_progress:      # shown at once: loading the image model alone takes a while
+            dlg = QProgressDialog(tr("Loading the image model…"), tr("Stop"), 0, 0, self)
+            dlg.setWindowModality(Qt.WindowModal)
+            dlg.setMinimumDuration(0)
+            dlg.show()
+            QApplication.processEvents()
         model = self.tagger()
         idx = self.search_index()
-        dlg = None
-        if show_progress:
-            dlg = QProgressDialog(tr("Looking at your pictures…"), tr("Stop"), 0, 0, self)
-            dlg.setWindowModality(Qt.WindowModal)
-            dlg.setMinimumDuration(300)
+        if dlg:
+            dlg.setLabelText(tr("Looking at your pictures…"))
+            QApplication.processEvents()
 
         def progress(done, total):
             if dlg:
@@ -1697,7 +1751,9 @@ class MainWindow(QMainWindow):
         if show_progress:
             dlg = QProgressDialog(tr("Reading your photos and videos…"), tr("Stop"), 0, 0, self)
             dlg.setWindowModality(Qt.WindowModal)
-            dlg.setMinimumDuration(300)
+            dlg.setMinimumDuration(0)
+            dlg.show()                      # at once: listing a big folder takes a while before the count is known
+            QApplication.processEvents()
 
         def progress(done, total):
             if dlg:
@@ -1712,9 +1768,13 @@ class MainWindow(QMainWindow):
             # each album is read from its parent, so its own folder name still gives its date
             self.items = scan.scan_folders(folders, progress, stop, et=self.et)
         if dlg:
-            dlg.close()
+            dlg.setLabelText(tr("Looking for dates and places…"))
+            dlg.setMaximum(0)
+            QApplication.processEvents()
         self.set_proposals(gather(self.items))
-        self.go(1)      # straight to the first proposals: the dates
+        if dlg:
+            dlg.close()
+        self.go(0)      # the summary stays in front; Next goes to the dates
 
     def set_proposals(self, proposals):
         self.proposals = P.number(proposals)

@@ -156,6 +156,7 @@ def test_interface_name_a_group_then_review_by_person(model, tmp_path, qapp_inst
     w._face_model = model
     w.show()
     w.load_folder(lib, show_progress=False)
+    w.go(1)                                  # Next: the dates (reading stays on step 1)
     page = w.pages[2]
     page.find_faces()
     assert page.unknown.count() >= 2

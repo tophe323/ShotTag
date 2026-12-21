@@ -32,6 +32,7 @@ class Item:
     faces: list = field(default_factory=list)   # people named in ShotTag's local face index (never written here)
     shottag_version: str = None                 # XMP-shottag:Version: the ShotTag that last wrote the file
     done: list = field(default_factory=list)    # XMP-shottag:Done: analyses the file went through, "seen-1"
+    above: tuple = ()          # the chosen folder's own name: an event folder picked itself still dates its pictures
     roles: list = field(default_factory=list)   # XMP-shottag:Role: Cover, Favourite, Wallpaper...
     ran: set = field(default_factory=set)       # analyses run on it in this session (not read from the file)
     error: str = ""
@@ -216,10 +217,11 @@ def read_items(paths, root, et, tracks=True):
             rel = Path(p).parent.relative_to(root).parts
         except ValueError:
             rel = ()
-        items.append(Item(Path(p), tuple(rel), kind_of(p)))
+        items.append(Item(Path(p), tuple(rel), kind_of(p), above=(root.name,) if root.name else ()))
     by = {os.path.normcase(str(i.path)): i for i in items}
     tags = config.READ_TAGS
-    for m in et.read([i.path for i in items], tags, extra=("-fast2", "-api", "QuickTimeUTC", "-api", "LargeFileSupport=1")):
+    # -fast, not -fast2: phones and action cameras put the date and position after the video data
+    for m in et.read([i.path for i in items], tags, extra=("-fast", "-api", "QuickTimeUTC", "-api", "LargeFileSupport=1")):
         it = by.get(os.path.normcase(str(Path(m.get("SourceFile", "")))))
         if it:
             apply_meta(it, m)

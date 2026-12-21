@@ -201,6 +201,7 @@ def test_no_network_call_before_the_cost_is_accepted(tmp_path, qapp_instance, mo
     w._face_model = face_model
     w.settings["place_ai"] = provider
     w.load_folder(lib, show_progress=False)
+    w.go(1)                                  # Next: the dates (reading stays on step 1)
     seen = {}
 
     def decline(text):

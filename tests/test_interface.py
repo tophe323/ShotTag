@@ -48,6 +48,7 @@ class Actions:
 
 def test_500_proposals_in_one_folder_in_at_most_3_actions(window, big_folder):
     window.load_folder(big_folder, show_progress=False)
+    window.go(1)                                  # Next: the dates (reading stays on step 1)
     page = window.pages[0]
     assert len([p for p in window.proposals if p.field == "date"]) == 503
     act = Actions()
@@ -64,6 +65,7 @@ def test_500_proposals_in_one_folder_in_at_most_3_actions(window, big_folder):
 
 def test_keys_accept_reject_and_next_group(window, big_folder):
     window.load_folder(big_folder, show_progress=False)
+    window.go(1)                                  # Next: the dates (reading stays on step 1)
     page = window.pages[0]
     ski = [i for i in range(page.groups.count()) if "Ski" in page.groups.item(i).text()][0]
     act = Actions()
@@ -83,6 +85,7 @@ def test_nothing_written_without_confirmation_then_written(window, big_folder, t
         make_photo(lib / "2018-06-02 Mariage" / f"p{i}.jpg", seed=i)
     window.settings["mode"] = "sidecar"
     window.load_folder(lib, show_progress=False)
+    window.go(1)                                  # Next: the dates (reading stays on step 1)
     for p in window.proposals:
         p.status = "accepted"
     before = tree_hashes(lib)
@@ -109,6 +112,7 @@ def test_nothing_written_without_confirmation_then_written(window, big_folder, t
 @pytest.mark.parametrize("code", list(i18n.LANGUAGES))
 def test_every_page_in_each_language(window, big_folder, code):
     window.load_folder(big_folder, show_progress=False)
+    window.go(1)                                  # Next: the dates (reading stays on step 1)
     idx = list(i18n.LANGUAGES).index(code)
     window.lang_box.setCurrentIndex(idx)
     assert i18n.language() == code
@@ -132,6 +136,7 @@ def test_journal_page_undoes_from_the_copy_when_the_main_journal_is_lost(qapp_in
     w.lang_box.setCurrentIndex(0)
     w.settings["mode"] = "infile"
     w.load_folder(lib, show_progress=False)
+    w.go(1)                                  # Next: the dates (reading stays on step 1)
     for p in w.proposals:
         p.status = "accepted"
     assert w.write_accepted(confirm=lambda dlg: True)
@@ -141,6 +146,7 @@ def test_journal_page_undoes_from_the_copy_when_the_main_journal_is_lost(qapp_in
     w2 = MainWindow()
     w2.lang_box.setCurrentIndex(0)
     w2.load_folder(lib, show_progress=False)
+    w2.go(1)                                  # Next: the dates (reading stays on step 1)
     page = w2.journal_page
     page.reload()
     assert page.table.rowCount() == 1
@@ -249,3 +255,24 @@ def test_sort_my_pictures_through_the_interface(qapp_instance, tmp_path):
     assert after == before
     w.close()
     i18n.set_language("en")
+
+
+def test_reading_stays_on_step_one_and_empty_steps_say_why(window, tmp_path):
+    """After reading, the summary stays in front (Next goes on). A step with nothing to propose
+    says why instead of showing an empty table; a group with nothing left to review leaves the list."""
+    lib = tmp_path / "lib"
+    make_photo(lib / "2019-07 Corse" / "IMG_0001.jpg", w=16, h=12)                       # no date
+    make_photo(lib / "Divers" / "IMG_0002.jpg", w=16, h=12, date="2019:07:03 10:00:00")
+    window.load_folder(lib, show_progress=False)
+    assert window.stack.currentIndex() == window.READ
+    fav = window.pages[3]
+    assert fav.empty.isVisibleTo(fav) and "Google Takeout" in fav.empty.text()
+    assert not fav._split.isVisibleTo(fav)
+    dates = window.pages[0]
+    assert not dates.empty.isVisibleTo(dates) and dates.groups.count() == 1
+    for p in window.proposals:
+        if p.field == "date":
+            p.status = "accepted"
+    window.go(2)
+    window.go(1)
+    assert dates.groups.count() == 0 and "No date to propose" in dates.empty.text()

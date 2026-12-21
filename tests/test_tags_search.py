@@ -154,6 +154,7 @@ def test_keywords_step_and_search_box_in_the_interface(qapp_instance, tmp_path):
     w = MainWindow()
     w.lang_box.setCurrentIndex(0)
     w.load_folder(tmp_path, show_progress=False)
+    w.go(1)                                  # Next: the dates (reading stays on step 1)
     w.go(5)
     assert w.page_titles()[5] == "Keywords"
     n = w.find_keywords(show_progress=False)
@@ -184,6 +185,7 @@ def test_keywords_this_build_already_proposed_are_not_proposed_again(qapp_instan
     w = MainWindow()
     w.lang_box.setCurrentIndex(0)
     w.load_folder(tmp_path, show_progress=False)
+    w.go(1)                                  # Next: the dates (reading stays on step 1)
     w.find_keywords(show_progress=False)
     tags = {Path(p.path).name: p.new for p in w.proposals if p.field == "tags"}
     assert "done.jpg" not in tags

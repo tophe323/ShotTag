@@ -1,5 +1,6 @@
 """The smallest whole path: scan a library, propose dates from folder names, accept, write a
 sidecar, read it back, undo."""
+from pathlib import Path
 from helpers.media import make_photo, tree_hashes, exiv2_values, exiftool_json
 from shottag import scan, proposals as P, writer, journal
 from shottag.exif import ExifTool
@@ -58,3 +59,18 @@ def test_rescan_sees_the_sidecar(tmp_path):
         again = scan.scan(lib, et=et)
     assert again[0].date == "2011:08:01 12:00:00"
     assert P.propose_dates(again) == []
+
+
+def test_the_chosen_folder_s_own_name_gives_the_date(tmp_path):
+    """You pick the event folder itself ("2024-11-05 au 07 - Porto"), its pictures in a camera
+    subfolder: the chosen folder's name still dates them."""
+    from helpers.media import make_photo
+    from shottag import proposals as P, scan
+    from shottag.exif import ExifTool
+    event = tmp_path / "2024-11-05 au 07 - Porto"
+    f = make_photo(event / "Phone" / "IMG_0001.jpg")
+    with ExifTool() as et:
+        items = scan.scan(event, et=et)
+    props = P.propose_dates(items)
+    assert [Path(p.path).name for p in props] == ["IMG_0001.jpg"]
+    assert props[0].new.startswith("2024:11:05")

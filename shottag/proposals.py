@@ -110,7 +110,7 @@ def date_problem(fd, item_date):
 def propose_dates(items):
     out = []
     for it in items:
-        fd, _place, where = folderdate.for_path(it.rel_dirs)
+        fd, _place, where = folderdate.for_path(it.above + it.rel_dirs)
         if not fd:
             continue
         why = date_problem(fd, it.date)

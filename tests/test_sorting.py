@@ -222,3 +222,17 @@ def test_the_same_people_are_a_reason_to_ask(root):
     assert set(asked) == {i.path for i in morning_with}
     assert all(e.reason == "same_people" and e.people == ["Ana Lopes"] for e in asked.values())
     assert morning_without.path not in asked
+
+
+def test_a_party_past_midnight_stays_on_the_day_it_started(tmp_path):
+    """New Year's Eve from 20:00 to 03:00: one album, dated the 31st, in that year's folder, not
+    "2026-12-31 au 2027-01-01". Anything shorter than 24 hours is dated by its first day."""
+    rnd = random.Random(3)
+    party = [item(dt.datetime(2026, 12, 31, 20) + dt.timedelta(minutes=25 * k), FRIEND) for k in range(18)]
+    home = everyday(dt.date(2026, 11, 1), 40, rnd)
+    plan = sorting.plan(sorted(home + party, key=lambda i: i.date), LAYOUT, tmp_path)
+    ev = next(e for e in plan.events if e.items[0].path == party[0].path)
+    assert party[-1].date.startswith("2027:01:01")
+    assert ev.start == ev.end == dt.date(2026, 12, 31)
+    assert ev.folder.relative_to(tmp_path).parent == Path("2026")
+    assert ev.folder.name.startswith("2026-12-31 - ")

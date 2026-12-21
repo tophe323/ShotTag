@@ -157,3 +157,17 @@ def test_one_video_exiftool_cannot_read_does_not_stop_the_scan(tmp_path, monkeyp
     assert set(items) == {"GOPR0003.MP4", "DJI_0004.MP4"}
     assert abs(items["GOPR0003.MP4"].track_gps[0] - 45.9237) < 1e-4
     assert items["DJI_0004.MP4"].track_gps is None
+
+
+def test_phone_videos_with_their_tags_at_the_end_are_read(tmp_path):
+    """Phones and action cameras write the moov box, with the date and the position, after the
+    video data. The scan must still find them (ExifTool's -fast2 stops before)."""
+    v = V.make_video(tmp_path / "PXL_20241105_100000000.mp4",
+                     extra=("-metadata", "creation_time=2024-11-05T09:00:00Z",
+                            "-metadata", "location=+45.3830+006.6107/"))
+    data = v.read_bytes()
+    assert data.index(b"mdat") < data.index(b"moov")              # tags after the video data
+    with ExifTool() as et:
+        it = scan.scan(tmp_path, et=et)[0]
+    assert it.date and it.date.startswith("2024:11:05")
+    assert it.gps and abs(it.gps[0] - 45.383) < 1e-3 and abs(it.gps[1] - 6.6107) < 1e-3

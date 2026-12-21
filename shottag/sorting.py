@@ -286,6 +286,8 @@ def plan(items, layout, root, gz=None, name_for=None):
         edge.sort(key=lambda e: instant(e.item))
         match = next((a for a in existing if a.start <= start <= a.end + dt.timedelta(days=1)
                       and a.start - dt.timedelta(days=1) <= end <= a.end + dt.timedelta(days=1)), None)
+        if r[-1][0] - r[0][0] < dt.timedelta(hours=24):
+            end = start            # a party past midnight is dated by the day it started, one album, one day
         if match:
             folder, name, ex = match.folder, match.name, True
         else:

@@ -263,6 +263,14 @@ MESSAGES = {
     'To confirm ({n})': 'Te bevestigen ({n})',
     'Proposed as the cover by the image model on this computer. C on another picture changes it.': 'Als omslag voorgesteld door het beeldmodel op deze computer. C op een andere foto verandert het.',
     'Select pictures (Ctrl or Shift for several), then mark them: Cover (one per album), Favourite, Wallpaper, Print, Share or Private. The same key again takes the mark away. Marks are written into the files when the album is made.': "Selecteer foto's (Ctrl of Shift voor meerdere) en markeer ze: Omslag (één per album), Favoriet, Achtergrond, Afdrukken, Delen of Privé. Dezelfde toets haalt de markering weg. De markeringen worden in de bestanden geschreven wanneer het album wordt gemaakt.",
+    'Loading the face model…': 'Gezichtsmodel laden…',
+    'Loading the image model…': 'Beeldmodel laden…',
+    'Looking for dates and places…': 'Datums en plaatsen zoeken…',
+    'No date to propose. Every file has a date that fits its folder\'s name, or no folder name gives a date ("2024-11-05 au 07 - Porto", "Été 2015"...).': 'Geen datum voor te stellen. Elk bestand heeft een datum die past bij de naam van zijn map, of geen mapnaam geeft een datum ("2024-11-05 au 07 - Porto", "Été 2015"...).',
+    'No favourite to propose. ShotTag finds favourites only in a Google Takeout export (the .json files Google puts beside each photo). You can also mark favourites while reviewing an album in Sort my pictures.': "Geen favoriet voor te stellen. ShotTag vindt favorieten alleen in een Google Takeout-export (de .json-bestanden die Google naast elke foto zet). U kunt ook favorieten markeren wanneer u een album nakijkt in Mijn foto's sorteren.",
+    'No keyword proposed yet. Press Find keywords and text: ShotTag looks at each photo on this computer.': 'Nog geen trefwoorden voorgesteld. Druk op Trefwoorden en tekst zoeken: ShotTag bekijkt elke foto op deze computer.',
+    'No one to propose yet. Find the faces with the button above, then name a few: ShotTag proposes those people in your other photos.': "Nog niemand voor te stellen. Zoek de gezichten met de knop hierboven en geef er een paar een naam: ShotTag stelt die personen voor in uw andere foto's.",
+    "No place to propose. Every file has a position and a place name, or nothing nearby in time, in a camera's GPS track or in a folder name gives one. Photos still without a position can be sent to the AI with the button above.": "Geen plaats voor te stellen. Elk bestand heeft een positie en een plaatsnaam, of niets geeft er een (een foto kort ervoor of erna, het GPS-spoor van een camera, een mapnaam). Foto's zonder positie kunnen met de knop hierboven naar de AI worden gestuurd.",
 }
 
 PLURALS = {

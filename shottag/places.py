@@ -52,8 +52,8 @@ def propose_gps(items, gz=None):
             continue
         key = it.rel_dirs
         if key not in cache:
-            _fd, place, where = folderdate.for_path(it.rel_dirs)
-            towns = gz.find(place, " ".join(it.rel_dirs), lib) if place else []
+            _fd, place, where = folderdate.for_path(it.above + it.rel_dirs)
+            towns = gz.find(place, " ".join(it.above + it.rel_dirs), lib) if place else []
             cache[key] = (towns, place)
         towns, place = cache[key]
         if not towns:
@@ -78,5 +78,5 @@ def propose_address(items, gz=None):
             continue
         a = gz.address(*it.gps)
         if a:
-            out.append(P.Proposal(str(it.path), P.PLACE, a, None, "address", {}, group=it.folder))
+            out.append(P.Proposal(str(it.path), P.PLACE, a, None, "address", {"gps": list(it.gps)}, group=it.folder))
     return out

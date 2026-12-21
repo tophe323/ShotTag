@@ -100,3 +100,28 @@ def test_review_a_person_in_the_interface(qapp_instance, tmp_path):
     assert {page.review.item(i).data(Qt.UserRole) for i in range(page.review.count())} == {named, *true_matches}
     w.close()
     i18n.set_language("en")
+
+
+def test_the_proposed_face_has_a_red_box_in_the_preview(qapp_instance, tmp_path):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor
+    from helpers.media import make_photo
+    from shottag import proposals as P, scan
+    from shottag.ui import MainWindow
+    f = make_photo(tmp_path / "group.jpg", 400, 300, color=(200, 200, 200))
+    w = MainWindow()
+    w.lang_box.setCurrentIndex(0)
+    w.items = [scan.Item(f, (), "photo", width=400, height=300)]
+    region = dict(name="Odile", x=0.75, y=0.25, w=0.1, h=0.1)              # a small face, top right
+    w.set_proposals([P.Proposal(str(f), P.REGIONS, region, None, "face", dict(name="Odile", score=40),
+                                group=str(tmp_path), person="Odile")])
+    w.go(3)
+    page = w.pages[2]
+    page.table.selectRow(0)
+    img = page.preview.pixmap().toImage()
+    red = lambda x, y: QColor(img.pixel(x, y)).red() > 180 and QColor(img.pixel(x, y)).green() < 90
+    W, H = img.width(), img.height()
+    left = int(0.75 * W - 0.1 * W * 1.25 / 2)
+    assert any(red(x, int(0.25 * H)) for x in range(left - 3, left + 4))        # the box's left side
+    assert not red(int(0.25 * W), int(0.75 * H))                                 # nothing elsewhere
+    w.close()

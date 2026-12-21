@@ -263,6 +263,14 @@ MESSAGES = {
     'To confirm ({n})': 'À confirmer ({n})',
     'Proposed as the cover by the image model on this computer. C on another picture changes it.': "Proposée comme couverture par le modèle d'images de cet ordinateur. C sur une autre photo la change.",
     'Select pictures (Ctrl or Shift for several), then mark them: Cover (one per album), Favourite, Wallpaper, Print, Share or Private. The same key again takes the mark away. Marks are written into the files when the album is made.': "Sélectionnez des photos (Ctrl ou Maj pour plusieurs), puis marquez-les : Couverture (une par album), Favori, Fond d'écran, À imprimer, À partager ou Privé. La même touche retire la marque. Les marques sont écrites dans les fichiers quand l'album est créé.",
+    'Loading the face model…': 'Chargement du modèle de visages…',
+    'Loading the image model…': "Chargement du modèle d'images…",
+    'Looking for dates and places…': 'Recherche des dates et des lieux…',
+    'No date to propose. Every file has a date that fits its folder\'s name, or no folder name gives a date ("2024-11-05 au 07 - Porto", "Été 2015"...).': 'Aucune date à proposer. Chaque fichier a une date qui correspond au nom de son dossier, ou aucun nom de dossier ne donne de date (« 2024-11-05 au 07 - Porto », « Été 2015 »…).',
+    'No favourite to propose. ShotTag finds favourites only in a Google Takeout export (the .json files Google puts beside each photo). You can also mark favourites while reviewing an album in Sort my pictures.': 'Aucun favori à proposer. ShotTag ne trouve les favoris que dans un export Google Takeout (les fichiers .json que Google place à côté de chaque photo). Vous pouvez aussi marquer des favoris en passant un album en revue dans Trier mes photos.',
+    'No keyword proposed yet. Press Find keywords and text: ShotTag looks at each photo on this computer.': "Aucun mot-clé proposé pour l'instant. Appuyez sur Trouver les mots-clés et le texte : ShotTag regarde chaque photo sur cet ordinateur.",
+    'No one to propose yet. Find the faces with the button above, then name a few: ShotTag proposes those people in your other photos.': "Personne à proposer pour l'instant. Trouvez les visages avec le bouton ci-dessus, puis nommez-en quelques-uns : ShotTag propose ces personnes dans vos autres photos.",
+    "No place to propose. Every file has a position and a place name, or nothing nearby in time, in a camera's GPS track or in a folder name gives one. Photos still without a position can be sent to the AI with the button above.": "Aucun lieu à proposer. Chaque fichier a une position et un nom de lieu, ou rien ne permet d'en trouver un (une photo proche dans le temps, la trace GPS d'une caméra, un nom de dossier). Les photos encore sans position peuvent être envoyées à l'IA avec le bouton ci-dessus.",
 }
 
 PLURALS = {
