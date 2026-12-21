@@ -3,12 +3,12 @@ screenshots, memes and quality suggestions, and the last page that moves everyth
 run. Same look as the rest of the window (theme.py)."""
 from pathlib import Path
 from PySide6.QtCore import Qt, QSize
-from PySide6.QtGui import QImageReader, QPixmap
+from PySide6.QtGui import QIcon, QImageReader, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
-                               QProgressDialog, QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout,
-                               QWidget)
-from . import library, sorting, theme
+                               QProgressDialog, QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget,
+                               QVBoxLayout, QWidget)
+from . import library, proposals as P, sortflow, sorting, theme
 from .i18n import N_, ntr, tr
 
 SORT_STEPS = (N_("Source folder"), N_("Albums"), N_("Screenshots"), N_("Memes"), N_("Received"), N_("Quality"),
@@ -22,6 +22,22 @@ REASONS = {
     "same_people": N_("Taken the same day, with people of this album: {people}."),
 }
 WITH_PEOPLE = N_("People of this album are on it too: {people}.")
+# The key that marks a role in the album's grid of pictures
+ROLE_KEYS = {"Cover": "C", "Favourite": "F", "Wallpaper": "W", "Print": "P", "Share": "S", "Private": "H"}
+THUMB = QSize(128, 96)
+
+
+def thumbnail(path, cache):
+    if path not in cache:
+        reader = QImageReader(str(path))
+        reader.setAutoTransform(True)
+        s = reader.size()
+        if s.isValid():
+            s.scale(THUMB, Qt.KeepAspectRatio)
+            reader.setScaledSize(s)
+        img = reader.read()
+        cache[path] = QIcon(QPixmap.fromImage(img)) if not img.isNull() else QIcon()
+    return cache[path]
 
 
 def reason_text(e):
@@ -176,7 +192,10 @@ class AlbumsPage(QWidget):
         self.edge.setItemDelegateForColumn(2, theme.PillDelegate(self.edge))
         self.edge.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.edge.currentCellChanged.connect(lambda r, *_: self.show_picture(self._edge_path(r)))
-        rl.addWidget(self.edge, 2)
+        confirm = QWidget()
+        cl = QVBoxLayout(confirm)
+        cl.setContentsMargins(0, 6, 0, 0)
+        cl.addWidget(self.edge, 1)
         buttons = QHBoxLayout()
         self.include = QPushButton()
         self.include.setObjectName("primary")
@@ -186,19 +205,52 @@ class AlbumsPage(QWidget):
         buttons.addWidget(self.include)
         buttons.addWidget(self.leave)
         buttons.addStretch(1)
-        rl.addLayout(buttons)
+        cl.addLayout(buttons)
+        # Every picture of the album: select some, then mark them Cover, Favourite, Wallpaper...
+        pics = QWidget()
+        gl = QVBoxLayout(pics)
+        gl.setContentsMargins(0, 6, 0, 0)
+        self.grid = QListWidget()
+        self.grid.setObjectName("album_grid")
+        self.grid.setViewMode(QListWidget.IconMode)
+        self.grid.setIconSize(THUMB)
+        self.grid.setGridSize(QSize(THUMB.width() + 24, THUMB.height() + 48))
+        self.grid.setResizeMode(QListWidget.Adjust)
+        self.grid.setMovement(QListWidget.Static)
+        self.grid.setWordWrap(True)
+        self.grid.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.grid.currentItemChanged.connect(lambda it, _old: it and self.show_picture(it.data(Qt.UserRole)))
+        gl.addWidget(self.grid, 1)
+        roles_row = QHBoxLayout()
+        self.role_buttons = {}
+        for role, key in ROLE_KEYS.items():
+            b = QPushButton()
+            b.setObjectName("role_" + role.lower())
+            b.clicked.connect(lambda _c=False, r=role: self.mark(r))
+            roles_row.addWidget(b)
+            self.role_buttons[role] = b
+            sc = QShortcut(QKeySequence(key), self.grid)
+            sc.setContext(Qt.WidgetShortcut)
+            sc.activated.connect(lambda r=role: self.mark(r))
+        roles_row.addStretch(1)
+        gl.addLayout(roles_row)
+        self.tabs = QTabWidget()
+        self.tabs.setObjectName("album_tabs")
+        self.tabs.addTab(confirm, "")
+        self.tabs.addTab(pics, "")
+        rl.addWidget(self.tabs, 3)
+        self._thumbs = {}
         self.picture = QLabel()
         self.picture.setObjectName("preview")
         self.picture.setAlignment(Qt.AlignCenter)
         self.picture.setMinimumHeight(200)
-        rl.addWidget(self.picture, 3)
+        rl.addWidget(self.picture, 2)
         split = QSplitter()
         split.setChildrenCollapsible(False)
         split.addWidget(self.albums)
         split.addWidget(right)
         split.setStretchFactor(1, 1)
         lay.addWidget(split, 1)
-        from PySide6.QtGui import QKeySequence, QShortcut
         for keys, fn in (("I", lambda: self.decide(True)), ("L", lambda: self.decide(False))):
             sc = QShortcut(QKeySequence(keys), self)
             sc.setContext(Qt.WidgetWithChildrenShortcut)
@@ -212,6 +264,11 @@ class AlbumsPage(QWidget):
         self.edge.setHorizontalHeaderLabels([tr("File"), tr("Why"), tr("Decision")])
         self.include.setText(tr("Include (I)"))
         self.leave.setText(tr("Leave out (L)"))
+        for role, b in self.role_buttons.items():
+            b.setText(f"{tr(P.ROLE_NAMES[role])} ({ROLE_KEYS[role]})")
+        self.grid.setToolTip(tr("Select pictures (Ctrl or Shift for several), then mark them: Cover (one per "
+                                "album), Favourite, Wallpaper, Print, Share or Private. The same key again takes "
+                                "the mark away. Marks are written into the files when the album is made."))
         self.reload()
 
     def events(self):
@@ -252,6 +309,9 @@ class AlbumsPage(QWidget):
             self.where.setText(tr("No album proposed yet: choose the folder to sort first."))
             self.edge.setRowCount(0)
             self.edge_title.setText("")
+            self.grid.clear()
+            self.tabs.setTabText(0, tr("To confirm"))
+            self.tabs.setTabText(1, tr("Pictures"))
             return
         self.make.blockSignals(True)
         self.make.setChecked(getattr(ev, "accepted", True))
@@ -261,6 +321,7 @@ class AlbumsPage(QWidget):
         self.name.setEnabled(not ev.existing)
         self.update_where()
         self.edge_title.setText(ntr("{n} picture to confirm", "{n} pictures to confirm", len(ev.edge)).format(n=len(ev.edge)))
+        self.fill_grid(ev)
         self.edge.setRowCount(len(ev.edge))
         for r, e in enumerate(ev.edge):
             decision = {None: tr("To review"), True: tr("Included"), False: tr("Left out")}[e.include]
@@ -276,6 +337,43 @@ class AlbumsPage(QWidget):
             self.show_picture(ev.edge[0].item.path)
         elif ev.items:
             self.show_picture(ev.items[len(ev.items) // 2].path)
+
+    def fill_grid(self, ev):
+        files = self.win.sort_flow.files_of(ev)
+        self.tabs.setTabText(0, tr("To confirm ({n})").format(n=len(ev.edge)))
+        self.tabs.setTabText(1, tr("Pictures ({n})").format(n=len(files)))
+        self.grid.blockSignals(True)
+        self.grid.clear()
+        for k, p in enumerate(files):
+            it = QListWidgetItem(thumbnail(p, self._thumbs), "")
+            it.setData(Qt.UserRole, p)
+            self.grid.addItem(it)
+            self.label_cell(ev, it)
+            if k % 25 == 24:
+                QApplication.processEvents()
+        self.grid.blockSignals(False)
+
+    def label_cell(self, ev, it):
+        p = it.data(Qt.UserRole)
+        roles = sortflow.roles_in(ev, p)
+        it.setText("\n".join([Path(p).name] + ([" · ".join(tr(P.ROLE_NAMES[r]) for r in roles)] if roles else [])))
+        if "Cover" in roles and getattr(ev, "proposed_cover", None) == p:
+            it.setToolTip(tr("Proposed as the cover by the image model on this computer. C on another picture changes it."))
+        else:
+            it.setToolTip("")
+
+    def mark(self, role):
+        ev = self.current()
+        items = self.grid.selectedItems()
+        if not ev or not items:
+            return
+        cur = self.grid.currentItem()
+        if cur in items:              # the picture you are on counts first (the cover)
+            items.remove(cur)
+            items.insert(0, cur)
+        sortflow.toggle_role(ev, [i.data(Qt.UserRole) for i in items], role)
+        for k in range(self.grid.count()):
+            self.label_cell(ev, self.grid.item(k))
 
     def update_where(self):
         ev, flow = self.current(), self.win.sort_flow
@@ -379,7 +477,6 @@ class SuggestionsPage(QWidget):
         self.picture.setAlignment(Qt.AlignCenter)
         self.picture.setMinimumHeight(200)
         lay.addWidget(self.picture, 3)
-        from PySide6.QtGui import QKeySequence, QShortcut
         for keys, fn in (("K", lambda: self.decide("keep")), ("D", lambda: self.decide("delete"))):
             sc = QShortcut(QKeySequence(keys), self)
             sc.setContext(Qt.WidgetWithChildrenShortcut)

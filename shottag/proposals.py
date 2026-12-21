@@ -12,6 +12,19 @@ PLACE = "place"            # {city, state, country, cc}: the address, as text
 EVENT = "event"            # the album's name (XMP-iptcExt:Event), written when a file joins an album
 TAGS = "tags"              # keywords for what is seen (English keys, written in the interface language)
 KEYWORDS = "keywords"      # never proposed alone: the people's names, added when people are written
+ROLES = "roles"            # the part a picture plays (shottag:Role): the whole list, in ROLE_NAMES order
+
+# Roles, as written in the file (English), with how they are shown. Cover: one per album.
+ROLE_NAMES = {"Cover": N_("Cover"), "Favourite": N_("Favourite"), "Wallpaper": N_("Wallpaper"),
+              "Print": N_("Print"), "Share": N_("Share"), "Private": N_("Private")}
+
+
+def check_roles(roles):
+    """The roles in their fixed order; an unknown one is a mistake, not something to write."""
+    bad = [r for r in roles if r not in ROLE_NAMES]
+    if bad:
+        raise ValueError(f"unknown roles: {bad}")
+    return [r for r in ROLE_NAMES if r in set(roles)]
 
 
 

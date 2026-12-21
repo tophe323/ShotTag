@@ -87,6 +87,37 @@ def _vectors(paths, model):
     return {Path(p): v for p, v in zip(paths, vecs) if v is not None}
 
 
+# A cover for an album: the picture most like a good photo and least like a document or an accident
+COVER = ["a beautiful photo", "a great travel photo", "a stunning landscape photo", "a happy photo of friends",
+         "a beautiful photo of a family", "a professional photograph", "a scenic view"]
+
+
+def cover(items, model, qualities=None):
+    """The album picture to propose as its cover, or None. Blurred, dark, blank or detail-free
+    pictures are never proposed; among the rest, the image model chooses."""
+    if model is None:
+        return None
+    qualities = qualities if qualities is not None else {}
+    ok = []
+    for it in items:
+        if it.kind != "photo":
+            continue
+        q = qualities.get(str(it.path)) or quality(it.path)
+        qualities[str(it.path)] = q
+        if q and not q.reasons and q.contrast >= BLANK_CONTRAST and q.sharpness >= NO_DETAIL:
+            ok.append(it.path)
+    if not ok:
+        return None
+    vecs = _vectors(ok, model)
+    keys = list(vecs)
+    if not keys:
+        return None
+    V = np.stack([vecs[k] for k in keys])
+    good = (V @ _text_bank(model, "cover", COVER).T).max(1)
+    junk = np.max(np.stack([(V @ _text_bank(model, "junk_" + k, texts).T).max(1) for k, texts in JUNK.items()]), 0)
+    return keys[int(np.argmax(good - junk))]
+
+
 def no_value(paths, model=None, qualities=None):
     """{path: reason} for pictures that do not seem worth keeping. Image measures first (almost
     uniform, no detail); then, with the model, receipts, documents, labels and accidental shots."""

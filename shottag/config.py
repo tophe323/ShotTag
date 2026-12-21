@@ -1,7 +1,7 @@
 """Fixed rules of the tool. Not user settings."""
 from pathlib import Path
 APP = "ShotTag"
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 
 # ShotTag's mark in each file it writes (XMP-shottag:Done): the analyses the file has been through,
 # each with a number raised when that analysis changes enough to be worth running again on files
@@ -41,7 +41,9 @@ READ_TAGS = ["EXIF:DateTimeOriginal", "EXIF:CreateDate", "XMP-exif:DateTimeOrigi
              # the photo's own UTC offset (+01:00): real time across time zones, for sorting
              "EXIF:OffsetTimeOriginal",
              # ShotTag's own mark: which version wrote the file, which analyses it went through
-             "XMP-shottag:Version", "XMP-shottag:Done"]
+             "XMP-shottag:Version", "XMP-shottag:Done",
+             # the part the picture plays (Cover, Favourite...), marked while reviewing an album
+             "XMP-shottag:Role"]
 # Formats where ShotTag also writes the old IPTC block (keywords, place text), as Lightroom does
 IPTC_EXT = {".jpg", ".jpeg", ".tif", ".tiff"}
 SCAN_CHUNK = 250

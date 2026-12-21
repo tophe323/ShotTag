@@ -32,6 +32,7 @@ class Item:
     faces: list = field(default_factory=list)   # people named in ShotTag's local face index (never written here)
     shottag_version: str = None                 # XMP-shottag:Version: the ShotTag that last wrote the file
     done: list = field(default_factory=list)    # XMP-shottag:Done: analyses the file went through, "seen-1"
+    roles: list = field(default_factory=list)   # XMP-shottag:Role: Cover, Favourite, Wallpaper...
     ran: set = field(default_factory=set)       # analyses run on it in this session (not read from the file)
     error: str = ""
 
@@ -184,6 +185,8 @@ def apply_meta(item, m):
         item.event = str(ev)
     if m.get("Version") not in (None, ""):
         item.shottag_version = str(m["Version"])
+    if "Role" in m:                     # the sidecar's list, when there is one, wins
+        item.roles = [r for r in _list(m.get("Role")) if r]
     for d in _list(m.get("Done")):
         if str(d) not in item.done:
             item.done = item.done + [str(d)]

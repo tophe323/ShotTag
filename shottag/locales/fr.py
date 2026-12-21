@@ -253,6 +253,16 @@ MESSAGES = {
     'Pictures received or saved from apps that are not memes. Kept ones stay where they are; deleted ones go to the Recycle Bin.': 'Images reçues ou enregistrées depuis des applications, qui ne sont pas des mèmes. Celles que vous gardez restent où elles sont ; celles que vous supprimez vont à la Corbeille.',
     'Pictures that do not seem worth keeping: receipts, documents, labels, parking spaces, and shots taken by accident. Suggestions only: nothing is deleted unless you say so.': "Photos qui ne semblent pas valoir la peine d'être gardées : tickets, documents, étiquettes, places de parking et photos prises par erreur. Ce ne sont que des suggestions : rien n'est supprimé sans votre accord.",
     'Received': 'Reçues',
+    'Cover': 'Couverture',
+    'Favourite': 'Favori',
+    'Wallpaper': "Fond d'écran",
+    'Print': 'À imprimer',
+    'Share': 'À partager',
+    'Private': 'Privé',
+    'Pictures ({n})': 'Photos ({n})',
+    'To confirm ({n})': 'À confirmer ({n})',
+    'Proposed as the cover by the image model on this computer. C on another picture changes it.': "Proposée comme couverture par le modèle d'images de cet ordinateur. C sur une autre photo la change.",
+    'Select pictures (Ctrl or Shift for several), then mark them: Cover (one per album), Favourite, Wallpaper, Print, Share or Private. The same key again takes the mark away. Marks are written into the files when the album is made.': "Sélectionnez des photos (Ctrl ou Maj pour plusieurs), puis marquez-les : Couverture (une par album), Favori, Fond d'écran, À imprimer, À partager ou Privé. La même touche retire la marque. Les marques sont écrites dans les fichiers quand l'album est créé.",
 }
 
 PLURALS = {

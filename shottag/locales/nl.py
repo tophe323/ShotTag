@@ -253,6 +253,16 @@ MESSAGES = {
     'Pictures received or saved from apps that are not memes. Kept ones stay where they are; deleted ones go to the Recycle Bin.': 'Afbeeldingen ontvangen of bewaard vanuit apps die geen memes zijn. Wat u bewaart blijft staan; wat u verwijdert gaat naar de Prullenbak.',
     'Pictures that do not seem worth keeping: receipts, documents, labels, parking spaces, and shots taken by accident. Suggestions only: nothing is deleted unless you say so.': "Foto's die het bewaren niet waard lijken: kassabonnen, documenten, etiketten, parkeerplaatsen en foto's per ongeluk. Alleen voorstellen: niets wordt verwijderd zonder uw akkoord.",
     'Received': 'Ontvangen',
+    'Cover': 'Omslag',
+    'Favourite': 'Favoriet',
+    'Wallpaper': 'Achtergrond',
+    'Print': 'Afdrukken',
+    'Share': 'Delen',
+    'Private': 'Privé',
+    'Pictures ({n})': "Foto's ({n})",
+    'To confirm ({n})': 'Te bevestigen ({n})',
+    'Proposed as the cover by the image model on this computer. C on another picture changes it.': 'Als omslag voorgesteld door het beeldmodel op deze computer. C op een andere foto verandert het.',
+    'Select pictures (Ctrl or Shift for several), then mark them: Cover (one per album), Favourite, Wallpaper, Print, Share or Private. The same key again takes the mark away. Marks are written into the files when the album is made.': "Selecteer foto's (Ctrl of Shift voor meerdere) en markeer ze: Omslag (één per album), Favoriet, Achtergrond, Afdrukken, Delen of Privé. Dezelfde toets haalt de markering weg. De markeringen worden in de bestanden geschreven wanneer het album wordt gemaakt.",
 }
 
 PLURALS = {

@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from . import config, exif, journal as journal_mod, proposals as P, tools
 from .i18n import N_
-from .proposals import DATE, GPS, PEOPLE, FAVOURITE, REGIONS, PLACE, KEYWORDS, EVENT, TAGS
+from .proposals import DATE, GPS, PEOPLE, FAVOURITE, REGIONS, PLACE, KEYWORDS, EVENT, TAGS, ROLES
 from .scan import kind_of, sidecar_of
 
 SIDECAR, INFILE = "sidecar", "infile"
@@ -116,6 +116,10 @@ def plan(proposals, items, mode):
             elif p.field == TAGS:
                 from .i18n import tr
                 seen += [tr(t) for t in (p.new if isinstance(p.new, list) else [p.new])]
+            elif p.field == ROLES:
+                roles = P.check_roles(p.new if isinstance(p.new, list) else [p.new])
+                if roles != P.check_roles(it.roles if it else []):
+                    merged[ROLES] = roles
             elif p.field == PLACE:
                 if not (it and it.place):         # place text already in the file is never overwritten
                     merged[PLACE] = p.new
@@ -137,7 +141,7 @@ def plan(proposals, items, mode):
         old = {DATE: it.date if it else None, GPS: list(it.gps) if it and it.gps else None,
                PEOPLE: it.people if it else [], FAVOURITE: bool(it and it.rating >= config.FAVOURITE_RATING),
                REGIONS: it.regions if it else [], KEYWORDS: it.keywords if it else [], PLACE: None,
-               EVENT: it.event if it else None}
+               EVENT: it.event if it else None, ROLES: it.roles if it else []}
         for f, v in merged.items():
             fp.changes.append((f, old.get(f), v))
         if fp.possible and not fp.changes:
@@ -204,6 +208,8 @@ def assignments(fp, width=0, height=0):
                 wrote_iptc = wrote_iptc or iptc
         elif f == EVENT:
             a.append(f"-XMP-iptcExt:Event={new}")
+        elif f == ROLES:
+            a += [f"-XMP-shottag:Role={r}" for r in new] or ["-XMP-shottag:Role="]
         elif f == PLACE:
             pairs = [("XMP-photoshop:City", "city"), ("XMP-photoshop:State", "state"),
                      ("XMP-photoshop:Country", "country"), ("XMP-iptcCore:CountryCode", "cc")]
@@ -244,6 +250,8 @@ def compare(fp, it):
             probs.append(f"people {it.people} != {new}")
         elif f == REGIONS and sorted(r["name"] for r in it.regions) != sorted(r["name"] for r in new):
             probs.append("regions")
+        elif f == ROLES and sorted(it.roles) != sorted(new):
+            probs.append(f"roles {it.roles} != {new}")
         elif f == EVENT and it.event != new:
             probs.append(f"event {it.event} != {new}")
         elif f == KEYWORDS and any(k not in it.keywords for k in new):
