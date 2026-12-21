@@ -3,6 +3,7 @@ move what you accepted into album folders, write each album's name into its file
 all back to the very same bytes."""
 import datetime as dt
 from pathlib import Path
+import numpy as np
 from helpers.media import make_photo, sha256, tree_hashes
 from shottag import journal, library, sortflow
 from shottag.exif import ExifTool
@@ -107,3 +108,29 @@ def test_screenshots_kept_go_to_their_folder_and_received_ones_can_go_to_the_bin
         flow.apply(journal.Journal(), mode="infile", confirm_delete=lambda text: asked.append(text) or True)
     assert (shots_folder / shot.name).is_file() and not shot.exists()
     assert [Path(p).name for p in binned] == [got.name] and asked
+
+
+def test_people_named_in_the_face_index_count_as_a_reason(tmp_path):
+    """A face named in ShotTag (local index, not in the file) on a picture taken at home the
+    morning the trip starts: offered to the album, with the name shown in the reason."""
+    import datetime as dt
+    from shottag import people, sortui
+    cam, home, trip = camera(tmp_path)
+    t = dt.datetime(2024, 11, 5, 7, 30)
+    morning = make_photo(cam / t.strftime("%Y-%m-%d %H.%M.%S.jpg"), date=t.strftime("%Y:%m:%d %H:%M:%S"), gps=HOME, seed=77)
+    idx = people.FaceIndex()
+    vec = np.ones(512, "float32") / np.sqrt(512)
+    for p in [morning] + trip[:4]:
+        idx.db.execute("INSERT INTO faces (path, stamp, x, y, w, h, score, emb, name, img_w, img_h) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                       (str(p), "1:1", .5, .5, .2, .2, .99, vec.tobytes(), "Ana Lopes", 64, 48))
+    idx.close()
+    root = tmp_path / "Pictures"
+    root.mkdir()
+    with ExifTool() as et:
+        flow = sortflow.Flow(cam, root, LAYOUT, et=et)
+        flow.read()
+    [ev] = flow.plan.events
+    [e] = [e for e in ev.edge if e.item.path == morning]
+    assert e.reason == "same_people" and e.people == ["Ana Lopes"]
+    assert "Ana Lopes" in sortui.reason_text(e)
+    assert e.include is None                                      # a proposal: you decide

@@ -35,6 +35,7 @@ class Flow:
     def read(self, progress=None, cancelled=lambda: False):
         """Reads the camera folder and proposes albums. Touches nothing."""
         self.items = scan.scan(self.source, progress, cancelled, et=self.et, tracks=False)
+        self.add_known_faces()
         self.plan = sorting.plan(self.items, self.layout, self.root, self.gz)
         from . import suggest
         self.suggestions = suggest.suggest(self.items, progress, cancelled)
@@ -43,6 +44,27 @@ class Flow:
             for e in ev.edge:
                 e.include = None          # asked: None until you answer, then True or False
         return self.plan
+
+    def add_known_faces(self):
+        """People named in the local face index, as a reason to offer a picture to an album."""
+        from . import tools
+        path = tools.app_data() / "faces.sqlite"
+        if not path.is_file():
+            return
+        import sqlite3
+        db = sqlite3.connect(path)
+        try:
+            names = {}
+            for p, n in db.execute("SELECT path, name FROM faces WHERE name IS NOT NULL"):
+                names.setdefault(p, set()).add(n)
+        except sqlite3.Error:
+            names = {}
+        finally:
+            db.close()
+        for it in self.items:
+            got = names.get(str(it.path))
+            if got:
+                it.faces = sorted(got)
 
     def folder_of(self, ev):
         if ev.existing:

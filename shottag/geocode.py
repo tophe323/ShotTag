@@ -6,6 +6,7 @@ to pick the right town when two share a name.
 Only towns become positions. A country or region alone is too vague to write as GPS."""
 import re, unicodedata
 from dataclasses import dataclass
+from pathlib import Path
 from . import tools
 
 # Words that are not places, even when some village somewhere has that name
@@ -39,6 +40,7 @@ class Place:
     lon: float
     population: int
     admin1: str = ""    # GeoNames first-level division code (province, state, region)
+    gid: str = ""       # GeoNames id
 
     def label(self, countries=None):
         c = (countries or {}).get(self.country, self.country)
@@ -63,7 +65,7 @@ class Gazetteer:
                 if len(c) < 15 or c[6] != "P":
                     continue
                 i = len(self.places)
-                self.places.append(Place(c[1], c[8], float(c[4]), float(c[5]), int(c[14] or 0), c[10]))
+                self.places.append(Place(c[1], c[8], float(c[4]), float(c[5]), int(c[14] or 0), c[10], c[0]))
                 names = {fold(c[1]), fold(c[2])}
                 for a in c[3].split(","):
                     if a and len(a) <= 40:
@@ -172,6 +174,23 @@ class Gazetteer:
 
 
     # --- From a position to an address: city, province or state, country
+
+    def local_name(self, place, language):
+        """A town's name in a language ("Lisbonne" in French), from GeoNames' names by language;
+        its usual name when there is none."""
+        if not hasattr(self, "_local"):
+            self._local = {}
+            langs = ("en", "fr", "nl", "de", "es", "it")
+            try:
+                f = Path(__file__).resolve().parent / "data" / "place_names.tsv"
+                for line in open(f, encoding="utf-8"):
+                    if line.startswith("#"):
+                        continue
+                    c = line.rstrip("\n").split("\t")
+                    self._local[c[0]] = dict(zip(langs, c[1:]))
+            except OSError:
+                pass
+        return (self._local.get(place.gid) or {}).get(language) or place.name
 
     def country_name(self, cc):
         """The country's name in English, as photo programs write it (Türkiye, not Turkey)."""

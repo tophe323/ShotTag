@@ -17,7 +17,18 @@ REASONS = {
     "same_day_end": N_("Taken the same day the trip ends, after you left."),
     "on_the_way": N_("Taken on the way, far from where the trip happened."),
     "set_apart": N_("Taken hours apart from the rest of the trip."),
+    "same_people": N_("Taken the same day, with people of this album: {people}."),
 }
+WITH_PEOPLE = N_("People of this album are on it too: {people}.")
+
+
+def reason_text(e):
+    if e.reason == "same_people":
+        return tr(REASONS["same_people"]).format(people=", ".join(e.people))
+    text = tr(REASONS.get(e.reason, e.reason))
+    if getattr(e, "people", None):
+        text += " " + tr(WITH_PEOPLE).format(people=", ".join(e.people))
+    return text
 
 
 def page_head(lay):
@@ -252,7 +263,7 @@ class AlbumsPage(QWidget):
         for r, e in enumerate(ev.edge):
             decision = {None: tr("To review"), True: tr("Included"), False: tr("Left out")}[e.include]
             code = {None: "pending", True: "accepted", False: "rejected"}[e.include]
-            for c, v in enumerate([e.item.path.name, tr(REASONS.get(e.reason, e.reason)), decision]):
+            for c, v in enumerate([e.item.path.name, reason_text(e), decision]):
                 it = QTableWidgetItem(v)
                 if c == 2:
                     it.setData(theme.PILL_ROLE, code)

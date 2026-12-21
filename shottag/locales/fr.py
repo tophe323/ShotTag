@@ -238,6 +238,9 @@ MESSAGES = {
     'Travel': 'Voyages',
     'Type in the box on the left: text seen in a picture (a number plate, a sign), a keyword, a person, a place, or words like “cat on a sofa”.': 'Tapez dans la case à gauche : un texte vu dans une photo (une plaque, un panneau), un mot-clé, une personne, un lieu, ou des mots comme « chat sur un canapé ».',
     'Wine': 'Vin',
+    # --- 0.3 people as a reason
+    'Taken the same day, with people of this album: {people}.': 'Prise le même jour, avec des personnes de cet album : {people}.',
+    'People of this album are on it too: {people}.': 'Des personnes de cet album y figurent aussi : {people}.',
 }
 
 PLURALS = {

@@ -29,6 +29,7 @@ class Item:
     camera: str = ""           # make, handler and encoder names: "GoPro", "DJI"...
     event: str = None          # the album's name, XMP-iptcExt:Event
     offset: str = None         # the photo's own UTC offset, "+01:00"
+    faces: list = field(default_factory=list)   # people named in ShotTag's local face index (never written here)
     error: str = ""
 
     @property

@@ -11,6 +11,7 @@ proposes. moves.py does the moving, after the dry run and your yes.
    on the way (not at home, not yet there) are edge items: you are asked about each.
 6. An album folder under the pictures root covering the same days gets the items instead of a
    new folder."""
+import bisect
 import datetime as dt
 import math
 import re
@@ -18,6 +19,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from . import library
+from .i18n import language
 from .scan import parse_date
 
 SESSION_GAP = dt.timedelta(minutes=90)
@@ -76,8 +78,16 @@ def km(a, b):
 @dataclass
 class Edge:
     item: object
-    reason: str          # same_day_start, same_day_end
+    reason: str          # same_day_start, same_day_end, on_the_way, set_apart, same_people
     km: float = None     # how far from home, when known
+    people: list = field(default_factory=list)      # people of the album also on this picture
+
+
+def people_of(item):
+    """Everyone known on a picture: names in its metadata and faces named in ShotTag (local)."""
+    out = list(item.people or []) + [r.get("name") for r in (item.regions or []) if r.get("name")]
+    out += list(getattr(item, "faces", []) or [])
+    return sorted(set(n for n in out if n))
 
 
 @dataclass
@@ -167,7 +177,8 @@ def suggest_name(rows, home, gz=None):
                     # GeoNames lists districts as towns: the biggest place within reach names the trip
                     near = gz.towns_near(g[0], g[1], NAME_KM)
                     if near:
-                        towns[max(near, key=lambda d_p: d_p[1].population)[1].name] += 1
+                        town = max(near, key=lambda d_p: d_p[1].population)[1]
+                        towns[gz.local_name(town, language())] += 1      # "Lisbonne" in French
                         seen += 1
         except Exception:
             pass
@@ -189,6 +200,7 @@ def plan(items, layout, root, gz=None, name_for=None):
     rows = _fill_positions(rows)
     home = find_home([(t, g) for t, _i, g in rows if g])
     sessions = _sessions(rows)
+    times = [t for t, _i, _g in rows]
     info = []
     for s in sessions:
         d = _median_km(s, home) if home else None
@@ -254,7 +266,24 @@ def plan(items, layout, root, gz=None, name_for=None):
                         dist = km(gp, home) if gp and home else None
                         if when(it).date() in edge_days and (dist is None or dist > HOME_KM):
                             edge.append(Edge(it, reason, dist))
-            edge.sort(key=lambda e: instant(e.item))
+        # The same people as in the album, on pictures taken the same day just before or after it
+        counts = Counter(n for _t, it, _g in r for n in people_of(it))
+        album_people = {n for n, c in counts.items() if c >= 2}
+        if album_people:
+            in_album = {id(x[1]) for x in r} | {id(e.item) for e in edge}
+            for e in edge:
+                e.people = sorted(set(people_of(e.item)) & album_people)
+            lo = bisect.bisect_left(times, r[0][0] - dt.timedelta(hours=24))
+            hi = bisect.bisect_right(times, r[-1][0] + dt.timedelta(hours=24))
+            for t, it, gp in rows[lo:hi]:
+                if id(it) in in_album or id(it) in used:
+                    continue
+                d = when(it).date()
+                if (d == start and t < r[0][0]) or (d == end and t > r[-1][0]):
+                    shared = sorted(set(people_of(it)) & album_people)
+                    if shared:
+                        edge.append(Edge(it, "same_people", km(gp, home) if gp and home else None, shared))
+        edge.sort(key=lambda e: instant(e.item))
         match = next((a for a in existing if a.start <= start <= a.end + dt.timedelta(days=1)
                       and a.start - dt.timedelta(days=1) <= end <= a.end + dt.timedelta(days=1)), None)
         if match:

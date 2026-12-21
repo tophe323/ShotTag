@@ -187,3 +187,38 @@ def test_the_suggested_name_is_the_city_not_its_district(root):
               for i in range(20)]
     [trip] = sorting.plan(sorted(home_days + lisbon, key=lambda i: i.date), LAYOUT, root).events
     assert trip.name == "Lisbon"
+
+
+@pytest.mark.parametrize("code, expected", [("en", "Lisbon"), ("fr", "Lisbonne"), ("nl", "Lissabon")])
+def test_the_suggested_name_is_in_the_interface_language(root, code, expected):
+    from shottag import i18n
+    home_days = everyday(dt.date(2024, 9, 1), 40, random.Random(11))
+    lisbon = [item(dt.datetime(2024, 11, 5, 10) + dt.timedelta(hours=1.2 * i), (38.712 + 0.004 * (i % 5), -9.13 - 0.01 * (i % 3)))
+              for i in range(20)]
+    i18n.set_language(code)
+    try:
+        [trip] = sorting.plan(sorted(home_days + lisbon, key=lambda i: i.date), LAYOUT, root).events
+    finally:
+        i18n.set_language("en")
+    assert trip.name == expected
+    assert trip.folder.name.endswith(" - " + expected)
+
+
+def test_the_same_people_are_a_reason_to_ask(root):
+    """Pictures taken at home the morning a trip starts are asked about when the people of the
+    album are on them; a picture of the same morning without them is not."""
+    home_days = everyday(dt.date(2024, 9, 1), 40, random.Random(12))
+    morning_with = [item(dt.datetime(2024, 11, 5, 7, 10) + dt.timedelta(minutes=5 * i), HOME) for i in range(2)]
+    for i in morning_with:
+        i.people = ["Ana Lopes"]
+    morning_without = item(dt.datetime(2024, 11, 5, 7, 40), HOME)
+    morning_without.people = ["Someone Else"]
+    trip = [item(dt.datetime(2024, 11, 5, 14) + dt.timedelta(hours=1.1 * i), ABROAD) for i in range(24)]
+    for i in trip[::3]:
+        i.people = ["Ana Lopes", "Ben Peeters"]
+    all_items = sorted(home_days + morning_with + [morning_without] + trip, key=lambda i: i.date)
+    [ev] = [e for e in sorting.plan(all_items, LAYOUT, root).events if e.away]
+    asked = {e.item.path: e for e in ev.edge}
+    assert set(asked) == {i.path for i in morning_with}
+    assert all(e.reason == "same_people" and e.people == ["Ana Lopes"] for e in asked.values())
+    assert morning_without.path not in asked
