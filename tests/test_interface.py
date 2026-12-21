@@ -159,3 +159,33 @@ def test_journal_page_undoes_from_the_copy_when_the_main_journal_is_lost(qapp_in
     assert {k: v for k, v in after.items() if not k.startswith(".shottag")} == before
     w2.close()
     i18n.set_language("en")
+
+
+def test_settings_detect_the_layout_preview_it_and_save_it(window, tmp_path):
+    from shottag import library, settings as S
+    root = tmp_path / "Pictures"
+    for n in ("2023-01-12 au 14 - Ski", "2023-01-31 au 02-04 - Salon", "2023-03-29 - Fête"):
+        (root / "2023" / n).mkdir(parents=True)
+    card = window.settings_page.library
+    card.edits["pictures_root"].setText(str(root))
+    found = card.detect()
+    assert found.albums == 3 and found.matched == 3
+    assert card.edits["same_month"].text() == "{YYYY}-{MM}-{DD} au {DD2}"
+    assert "2025\\2025-01-12 au 14 - Event name" in card.preview.text()
+    card.edits["same_month"].setText("{YYYY}-{MM}-{DD} → {DD2}")          # live preview follows every key press
+    assert "2025\\2025-01-12 → 14 - Event name" in card.preview.text()
+    window.settings_page.save()
+    saved = S.load()
+    assert saved["pictures_root"] == str(root)
+    assert library.Layout.from_dict(saved["layout"]).same_month == "{YYYY}-{MM}-{DD} → {DD2}"
+
+
+def test_a_cloud_data_folder_needs_a_yes(qapp_instance, tmp_path):
+    from shottag.ui import DataFolderDialog
+    dlg = DataFolderDialog(None, tmp_path / "Documents" / "ShotTag")
+    assert dlg.ok.isEnabled() and not dlg.warning.isVisibleTo(dlg)
+    dlg.path.setText(r"D:\Google Drive\ShotTag")
+    assert not dlg.ok.isEnabled() and dlg.warning.isVisibleTo(dlg)
+    assert "Google Drive" in dlg.warning.text()
+    dlg.accept_cloud.setChecked(True)
+    assert dlg.ok.isEnabled()

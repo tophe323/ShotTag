@@ -16,6 +16,11 @@ DEFAULTS = {
     "claude_model": "claude-haiku-5-5",
     "last_folder": "",
     "skip_welcome": False,
+    # Sorting pictures: where albums go and how their folders are named (library.Layout as a dict)
+    "pictures_root": "",
+    "layout": {},
+    "screenshots_folder": "",
+    "memes_folder": "",
 }
 
 

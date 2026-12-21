@@ -465,21 +465,241 @@ def field_name():
     return lab
 
 
-class SettingsPage(QWidget):
-    """Language, then the AI for places: which one, which model, the keys (kept in Windows
-    Credential Manager). The language changes at once; the rest when Save is pressed."""
+class DataFolderDialog(QDialog):
+    """Where ShotTag keeps face fingerprints, names, the journal and its indexes. Asked at first
+    run; a cloud-synced folder needs your explicit yes, since face data should stay on this PC."""
+
+    def __init__(self, parent=None, current=None):
+        super().__init__(parent)
+        from PySide6.QtWidgets import QLineEdit
+        from . import tools
+        self.setObjectName("page")
+        self.setStyleSheet(theme.STYLE)
+        self.setWindowTitle(tr("Data folder"))
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 20, 24, 20)
+        lay.setSpacing(10)
+        head = QLabel(tr("Data folder"))
+        head.setObjectName("title")
+        lay.addWidget(head)
+        hint = QLabel(tr("ShotTag keeps face fingerprints, people's names, the journal of every change and its "
+                         "indexes in this folder. It holds no photos."))
+        hint.setObjectName("hint")
+        hint.setWordWrap(True)
+        lay.addWidget(hint)
+        row = QHBoxLayout()
+        self.path = QLineEdit(str(current or tools.default_data_folder()))
+        self.path.setObjectName("data_folder")
+        self.path.textChanged.connect(self.check)
+        pick = QPushButton(tr("Choose…"))
+        pick.clicked.connect(self.choose)
+        row.addWidget(self.path, 1)
+        row.addWidget(pick)
+        lay.addLayout(row)
+        self.warning = QLabel()
+        self.warning.setWordWrap(True)
+        self.warning.setStyleSheet("color:#b42318;")
+        lay.addWidget(self.warning)
+        self.accept_cloud = QCheckBox()
+        self.accept_cloud.toggled.connect(self.check)
+        lay.addWidget(self.accept_cloud)
+        box = QDialogButtonBox()
+        self.ok = box.addButton(tr("Use this folder"), QDialogButtonBox.AcceptRole)
+        self.ok.setObjectName("primary")
+        box.accepted.connect(self.accept)
+        lay.addWidget(box)
+        self.check()
+        self.resize(640, 0)
+
+    def choose(self):
+        d = QFileDialog.getExistingDirectory(self, tr("Data folder"), self.path.text())
+        if d:
+            self.path.setText(str(Path(d)))
+
+    def check(self):
+        from . import tools
+        service = tools.cloud_service(self.path.text())
+        self.warning.setVisible(bool(service))
+        self.accept_cloud.setVisible(bool(service))
+        if service:
+            self.warning.setText(tr("This folder is synced by {service}: your face fingerprints and people's names "
+                                    "would be copied to its servers.").format(service=service))
+            self.accept_cloud.setText(tr("I accept that {service} keeps a copy of this data").format(service=service))
+        self.ok.setEnabled(bool(self.path.text().strip()) and (not service or self.accept_cloud.isChecked()))
+
+    def folder(self):
+        return Path(self.path.text().strip())
+
+
+class LibraryCard(QFrame):
+    """Settings for sorting pictures: the pictures root, the album folder pattern with a live
+    preview, the screenshots and memes folders, and the data folder."""
+
+    PATTERN_FIELDS = (("path", N_("Album folder")), ("one_day", N_("One day")), ("same_month", N_("Same month")),
+                      ("other_month", N_("Into the next month")), ("other_year", N_("Into the next year")))
 
     def __init__(self, win):
         super().__init__()
         from PySide6.QtWidgets import QLineEdit
+        from . import library
+        self.win = win
+        self.setObjectName("card")
+        grid = QGridLayout(self)
+        grid.setContentsMargins(16, 14, 16, 14)
+        grid.setHorizontalSpacing(16)
+        grid.setVerticalSpacing(10)
+        grid.setColumnStretch(1, 1)
+        self.names = {}
+        self.edits = {}
+        r = 0
+
+        def row(key, widget, *buttons):
+            nonlocal r
+            self.names[key] = field_name()
+            grid.addWidget(self.names[key], r, 0)
+            line = QHBoxLayout()
+            line.addWidget(widget, 1)
+            for b in buttons:
+                line.addWidget(b)
+            grid.addLayout(line, r, 1)
+            r += 1
+
+        def folder_edit(key):
+            e = QLineEdit(win.settings.get(key, ""))
+            e.setObjectName(key)
+            b = QPushButton()
+            b.clicked.connect(lambda: self._pick(e))
+            self.edits[key] = e
+            return e, b
+
+        e, self.root_pick = folder_edit("pictures_root")
+        self.detect_button = QPushButton()
+        self.detect_button.setObjectName("detect_layout")
+        self.detect_button.clicked.connect(self.detect)
+        row("pictures_root", e, self.root_pick, self.detect_button)
+        layout = library.Layout.from_dict(win.settings.get("layout") or {}) or library.default_layout(i18n.language())
+        for key, _label in self.PATTERN_FIELDS:
+            e = QLineEdit(getattr(layout, key))
+            e.setObjectName(f"pattern_{key}")
+            e.textChanged.connect(self.update_preview)
+            self.edits[key] = e
+            row(key, e)
+        self.preview = QLabel()
+        self.preview.setObjectName("hint")
+        self.preview.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        grid.addWidget(self.preview, r, 1)
+        r += 1
+        self.variables = QLabel()
+        self.variables.setObjectName("hint")
+        self.variables.setWordWrap(True)
+        grid.addWidget(self.variables, r, 1)
+        r += 1
+        e, self.shots_pick = folder_edit("screenshots_folder")
+        row("screenshots_folder", e, self.shots_pick)
+        e, self.memes_pick = folder_edit("memes_folder")
+        row("memes_folder", e, self.memes_pick)
+        self.data_label = QLabel()
+        self.data_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.data_move = QPushButton()
+        self.data_move.setObjectName("move_data")
+        self.data_move.clicked.connect(self.move_data)
+        row("data_folder", self.data_label, self.data_move)
+        self.found = ""
+
+    def _pick(self, edit):
+        d = QFileDialog.getExistingDirectory(self, tr("Choose a folder"), edit.text())
+        if d:
+            edit.setText(str(Path(d)))
+
+    def layout_now(self):
+        from . import library
+        return library.Layout(**{k: self.edits[k].text() for k, _ in self.PATTERN_FIELDS})
+
+    def update_preview(self):
+        from . import library
+        try:
+            lines = library.preview(self.layout_now(), tr("Event name"))
+        except Exception:
+            lines = []
+        self.preview.setText("\n".join(lines) + (("\n" + self.found) if self.found else ""))
+
+    def detect(self):
+        """Fills the pattern from the folders already under the pictures root."""
+        from . import library
+        root = self.edits["pictures_root"].text().strip()
+        if not root or not Path(root).is_dir():
+            return None
+        d = library.detect(root, i18n.language())
+        for key, _ in self.PATTERN_FIELDS:
+            self.edits[key].setText(getattr(d.layout, key))
+        self.found = ntr("{n} album folder found, {m} read with this pattern.",
+                         "{n} album folders found, {m} read with this pattern.", d.albums).format(n=d.albums, m=d.matched)
+        self.update_preview()
+        return d
+
+    def move_data(self):
+        from . import tools
+        dlg = DataFolderDialog(self, tools.app_data())
+        if dlg.exec() != QDialog.Accepted:
+            return
+        self.win.close_databases()
+        try:
+            tools.move_data_folder(dlg.folder())
+        except OSError as e:
+            QMessageBox.warning(self, tr("Data folder"), str(e))
+        self.retranslate()
+
+    def retranslate(self):
+        from . import tools
+        for key, label in (("pictures_root", N_("Pictures root")), ("screenshots_folder", N_("Screenshots folder")),
+                           ("memes_folder", N_("Memes folder")), ("data_folder", N_("Data folder"))):
+            self.names[key].setText(tr(label))
+        for key, label in self.PATTERN_FIELDS:
+            self.names[key].setText(tr(label))
+        for b in (self.root_pick, self.shots_pick, self.memes_pick):
+            b.setText(tr("Choose…"))
+        self.detect_button.setText(tr("Detect from my folders"))
+        self.data_move.setText(tr("Move…"))
+        here = tools.app_data()
+        service = tools.cloud_service(here)
+        self.data_label.setText(str(here) + ("  " + tr("(synced by {service})").format(service=service) if service else ""))
+        self.variables.setText(tr("Variables: {YYYY} {MM} {DD} for the first day, {YYYY2} {MM2} {DD2} for the last day, "
+                                  "{range} for the dates and {name} for the event. Everything else is your own text."))
+        self.update_preview()
+
+    def save(self, s):
+        s["pictures_root"] = self.edits["pictures_root"].text().strip()
+        s["layout"] = self.layout_now().as_dict()
+        s["screenshots_folder"] = self.edits["screenshots_folder"].text().strip()
+        s["memes_folder"] = self.edits["memes_folder"].text().strip()
+
+
+class SettingsPage(QWidget):
+    """Language, the library (pictures root, album folder pattern, screenshots and memes folders,
+    data folder), then the AI for places: which one, which model, the keys (kept in Windows
+    Credential Manager). The language changes at once; the rest when Save is pressed."""
+
+    def __init__(self, win):
+        super().__init__()
+        from PySide6.QtWidgets import QLineEdit, QScrollArea
         from . import ai, keys
         self.win = win
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        inner = QWidget()
+        inner.setObjectName("page")
+        scroll.setWidget(inner)
+        outer.addWidget(scroll)
+        lay = QVBoxLayout(inner)
+        lay.setContentsMargins(0, 0, 8, 0)
         lay.setSpacing(10)
         self.title = QLabel()
         self.title.setObjectName("title")
         lay.addWidget(self.title)
+        self.library = LibraryCard(win)
+        lay.addWidget(self.library)
         card, grid = card_grid()
         self.names = {}
         self.lang_box = QComboBox()
@@ -545,10 +765,12 @@ class SettingsPage(QWidget):
                              "Before a photo leaves this computer, every face on it is covered.")
                           .format(date=ai.PRICES_CHECKED))
         self.save_button.setText(tr("Save"))
+        self.library.retranslate()
 
     def save(self):
         from . import keys
         s = self.win.settings
+        self.library.save(s)
         s["place_ai"] = self.provider.currentData()
         for code, box in self.models.items():
             s[f"{code}_model"] = box.currentData()
@@ -1019,6 +1241,14 @@ class MainWindow(QMainWindow):
             self._journal = journal_mod.Journal()
         return self._journal
 
+    def close_databases(self):
+        """Before the data folder moves: nothing may hold its files open."""
+        for attr in ("_journal", "_face_index", "_folder_journal"):
+            db = getattr(self, attr, None)
+            if db is not None:
+                db.close()
+                setattr(self, attr, None)
+
     def folder_journal(self):
         """The journal copy beside the photos of the open folder, if there is one."""
         if not self.root:
@@ -1211,6 +1441,16 @@ class MainWindow(QMainWindow):
 def main():
     app = QApplication.instance() or QApplication(sys.argv)
     theme.apply_theme(app)
+    from . import tools
+    if not tools.data_folder_chosen():
+        # First run: where face fingerprints, names and the journal live (moved from %LOCALAPPDATA% if there)
+        dlg = DataFolderDialog(None, tools.default_data_folder())
+        target = dlg.folder() if dlg.exec() == QDialog.Accepted else tools.app_data()
+        try:
+            tools.move_data_folder(target)
+        except OSError as e:
+            QMessageBox.warning(None, "ShotTag", str(e))
+            tools.move_data_folder(tools.app_data())      # keep the old place, and stop asking
     from PySide6.QtGui import QIcon
     from . import tools
     app.setWindowIcon(QIcon(str(tools.base_dir() / "assets" / "shottag.ico")))

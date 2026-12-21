@@ -124,6 +124,27 @@ MESSAGES = {
     'The journal copy beside the photos could not be saved: {error}': "La copie du journal à côté des photos n'a pas pu être enregistrée : {error}",
     'the picture could not be checked in this type of file, so the original was left as it was': "l'image n'a pas pu être vérifiée dans ce type de fichier, l'original a donc été laissé tel quel",
     'the picture or video data would have changed, so the original was left as it was': "l'image ou la vidéo aurait changé, l'original a donc été laissé tel quel",
+    # --- 0.3 library layout and data folder
+    '(synced by {service})': '(synchronisé par {service})',
+    'Album folder': "Dossier d'album",
+    'Choose a folder': 'Choisissez un dossier',
+    'Choose…': 'Choisir…',
+    'Data folder': 'Dossier des données',
+    'Detect from my folders': 'Détecter depuis mes dossiers',
+    'Event name': "Nom de l'évènement",
+    'I accept that {service} keeps a copy of this data': "J'accepte que {service} garde une copie de ces données",
+    'Into the next month': 'Sur deux mois',
+    'Into the next year': 'Sur deux années',
+    'Memes folder': 'Dossier des mèmes',
+    'Move…': 'Déplacer…',
+    'One day': 'Un jour',
+    'Pictures root': 'Dossier des photos',
+    'Same month': 'Même mois',
+    'Screenshots folder': "Dossier des captures d'écran",
+    "ShotTag keeps face fingerprints, people's names, the journal of every change and its indexes in this folder. It holds no photos.": 'ShotTag garde dans ce dossier les empreintes des visages, les noms des personnes, le journal de chaque modification et ses index. Il ne contient aucune photo.',
+    "This folder is synced by {service}: your face fingerprints and people's names would be copied to its servers.": 'Ce dossier est synchronisé par {service} : les empreintes des visages et les noms des personnes seraient copiés sur ses serveurs.',
+    'Use this folder': 'Utiliser ce dossier',
+    'Variables: {YYYY} {MM} {DD} for the first day, {YYYY2} {MM2} {DD2} for the last day, {range} for the dates and {name} for the event. Everything else is your own text.': "Variables : {YYYY} {MM} {DD} pour le premier jour, {YYYY2} {MM2} {DD2} pour le dernier, {range} pour les dates et {name} pour l'évènement. Tout le reste est votre propre texte.",
 }
 
 PLURALS = {
@@ -141,4 +162,5 @@ PLURALS = {
     "{n} proposal to review.": ("{n} proposition à vérifier.", "{n} propositions à vérifier."),
     "{n} to review": ("{n} à vérifier", "{n} à vérifier"),
     '{n} file not written: see the red State.': ("{n} fichier non écrit : voir l'État en rouge.", "{n} fichiers non écrits : voir l'État en rouge."),
+    '{n} album folder found, {m} read with this pattern.': ("{n} dossier d'album trouvé, {m} lu avec ce modèle.", "{n} dossiers d'album trouvés, {m} lus avec ce modèle."),
 }

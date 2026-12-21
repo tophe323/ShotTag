@@ -124,6 +124,27 @@ MESSAGES = {
     'The journal copy beside the photos could not be saved: {error}': "De kopie van het logboek naast de foto's kon niet worden opgeslagen: {error}",
     'the picture could not be checked in this type of file, so the original was left as it was': 'het beeld kon in dit soort bestand niet worden gecontroleerd, dus het origineel is gelaten zoals het was',
     'the picture or video data would have changed, so the original was left as it was': 'het beeld of de video zou veranderd zijn, dus het origineel is gelaten zoals het was',
+    # --- 0.3 library layout and data folder
+    '(synced by {service})': '(gesynchroniseerd door {service})',
+    'Album folder': 'Albummap',
+    'Choose a folder': 'Kies een map',
+    'Choose…': 'Kiezen…',
+    'Data folder': 'Gegevensmap',
+    'Detect from my folders': 'Herkennen uit mijn mappen',
+    'Event name': 'Naam van het evenement',
+    'I accept that {service} keeps a copy of this data': 'Ik aanvaard dat {service} een kopie van deze gegevens bewaart',
+    'Into the next month': 'Over twee maanden',
+    'Into the next year': 'Over twee jaren',
+    'Memes folder': 'Map voor memes',
+    'Move…': 'Verplaatsen…',
+    'One day': 'Eén dag',
+    'Pictures root': 'Fotomap',
+    'Same month': 'Zelfde maand',
+    'Screenshots folder': 'Map voor schermafbeeldingen',
+    "ShotTag keeps face fingerprints, people's names, the journal of every change and its indexes in this folder. It holds no photos.": "ShotTag bewaart in deze map de vingerafdrukken van gezichten, de namen van personen, het logboek van elke wijziging en de indexen. Er staan geen foto's in.",
+    "This folder is synced by {service}: your face fingerprints and people's names would be copied to its servers.": 'Deze map wordt gesynchroniseerd door {service}: de vingerafdrukken van gezichten en de namen van personen zouden naar zijn servers gekopieerd worden.',
+    'Use this folder': 'Deze map gebruiken',
+    'Variables: {YYYY} {MM} {DD} for the first day, {YYYY2} {MM2} {DD2} for the last day, {range} for the dates and {name} for the event. Everything else is your own text.': 'Variabelen: {YYYY} {MM} {DD} voor de eerste dag, {YYYY2} {MM2} {DD2} voor de laatste, {range} voor de datums en {name} voor het evenement. Al de rest is uw eigen tekst.',
 }
 
 PLURALS = {
@@ -141,4 +162,5 @@ PLURALS = {
     "{n} proposal to review.": ("{n} voorstel na te kijken.", "{n} voorstellen na te kijken."),
     "{n} to review": ("{n} na te kijken", "{n} na te kijken"),
     '{n} file not written: see the red State.': ('{n} bestand niet geschreven: zie de rode Status.', '{n} bestanden niet geschreven: zie de rode Status.'),
+    '{n} album folder found, {m} read with this pattern.': ('{n} albummap gevonden, {m} gelezen met dit patroon.', '{n} albummappen gevonden, {m} gelezen met dit patroon.'),
 }
