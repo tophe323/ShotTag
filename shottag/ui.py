@@ -92,6 +92,8 @@ def gather(items):
     out += [p for p in P.propose_dates(items) if (p.path, p.field) not in have]
     out += [p for p in places.propose_gps(items) if (p.path, p.field) not in have]
     out += [p for p in places.propose_address(items) if (p.path, p.field) not in have]
+    for it in items:                    # recorded in ShotTag's mark when the file is next written
+        it.ran |= {"dates", "places"}
     return out
 
 
@@ -1599,8 +1601,9 @@ class MainWindow(QMainWindow):
             dlg.close()
         new = []
         for it in self.items:
-            if it.kind != "photo":
-                continue
+            if it.kind != "photo" or not P.needs(it, "seen"):
+                continue                # this build already proposed its keywords (ShotTag's mark)
+            it.ran.add("seen")
             kws = [k for k in idx.keywords(it.path) if tr(k) not in it.keywords]
             if kws:
                 new.append(P.Proposal(str(it.path), P.TAGS, kws, list(it.keywords), "seen", {}, group=it.folder))

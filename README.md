@@ -48,6 +48,11 @@ is also added as a keyword (IPTC Keywords and XMP `dc:subject`, and Lightroom's
 When a photo has a position, ShotTag proposes its city, province or state, country and country
 code as text (IPTC and XMP), looked up offline in GeoNames and Natural Earth's country borders.
 Place text already in a file is never replaced.
+With every change, ShotTag also writes its own mark in the file's XMP (namespace
+`https://github.com/tophe323/ShotTag/ns/1.0/`): `shottag:Version`, the version that wrote it, and
+`shottag:Done`, the analyses the file went through (`seen-1`...). A later version proposes again
+only what a new or improved analysis adds; files a version already went through are left alone.
+The mark is never written on its own, and Undo removes it with the rest.
 A few keywords for what is seen (cat, sea, food, concert...) can be proposed too, in the interface
 language, found on this computer by the SigLIP model on the graphics card; the text inside pictures
 (a number plate, a sign) is read by Windows' own OCR and kept in ShotTag's search index only, not

@@ -1,7 +1,7 @@
 """ExifTool, kept running between commands (-stay_open), so reading tens of thousands of
 files does not start tens of thousands of processes."""
 import json, subprocess, threading
-from . import tools
+from . import config, tools
 
 READY = "{ready}"
 ERR_READY = "{shottag-stderr-done}"
@@ -28,7 +28,7 @@ class ExifTool:
         if self.proc and self.proc.poll() is None:
             return
         self.proc = subprocess.Popen(
-            [self.exe, "-stay_open", "True", "-@", "-", "-common_args", "-charset", "filename=utf8",
+            [self.exe, "-config", str(config.EXIFTOOL_CONFIG), "-stay_open", "True", "-@", "-", "-common_args", "-charset", "filename=utf8",
              "-charset", "utf8"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=tools.NOWIN)
         self._err = []

@@ -13,7 +13,7 @@ undo() restores each file of a batch and checks the result by hash."""
 import hashlib, os, shutil
 from dataclasses import dataclass, field
 from pathlib import Path
-from . import config, exif, journal as journal_mod, tools
+from . import config, exif, journal as journal_mod, proposals as P, tools
 from .i18n import N_
 from .proposals import DATE, GPS, PEOPLE, FAVOURITE, REGIONS, PLACE, KEYWORDS, EVENT, TAGS
 from .scan import kind_of, sidecar_of
@@ -63,6 +63,7 @@ class FilePlan:
     message_args: dict = field(default_factory=dict)
     hierarchical: bool = False     # the file uses Lightroom's hierarchicalSubject: names go there too
     iptc_utf8: bool = True         # the IPTC block may be marked UTF-8 (new, or already UTF-8)
+    marks: list = field(default_factory=list)   # ShotTag's mark (XMP-shottag:Done), written with the changes
 
     @property
     def target(self):
@@ -130,6 +131,7 @@ def plan(proposals, items, mode):
         if added:
             merged[KEYWORDS] = kw + added
         if it:
+            fp.marks = P.merged_marks(it.done, it.ran)
             fp.hierarchical = bool(it.hierarchical)
             fp.iptc_utf8 = not it.iptc or it.iptc_utf8
         old = {DATE: it.date if it else None, GPS: list(it.gps) if it and it.gps else None,
@@ -212,6 +214,9 @@ def assignments(fp, width=0, height=0):
             a += [f"-{t}={new[k]}" for t, k in pairs if new.get(k)]
     if wrote_iptc and fp.iptc_utf8:
         a.append("-IPTC:CodedCharacterSet=UTF8")
+    if a:   # ShotTag's mark goes with every change, never alone
+        a.append(f"-XMP-shottag:Version={config.VERSION}")
+        a += [f"-XMP-shottag:Done={d}" for d in fp.marks] or ["-XMP-shottag:Done="]
     return a
 
 
@@ -245,6 +250,11 @@ def compare(fp, it):
             probs.append(f"keywords {it.keywords} != {new}")
         elif f == PLACE and any(it.place.get(k) != v for k, v in new.items() if v):
             probs.append(f"place {it.place} != {new}")
+    if fp.changes:
+        if it.shottag_version != config.VERSION:
+            probs.append(f"ShotTag version {it.shottag_version} != {config.VERSION}")
+        if sorted(it.done) != sorted(fp.marks):
+            probs.append(f"ShotTag marks {it.done} != {fp.marks}")
     return probs
 
 

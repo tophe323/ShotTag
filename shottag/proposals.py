@@ -13,6 +13,26 @@ EVENT = "event"            # the album's name (XMP-iptcExt:Event), written when 
 TAGS = "tags"              # keywords for what is seen (English keys, written in the interface language)
 KEYWORDS = "keywords"      # never proposed alone: the people's names, added when people are written
 
+
+
+def mark(name):
+    """"seen-1": an analysis as this build writes it in ShotTag's mark (XMP-shottag:Done)."""
+    return f"{name}-{config.MARKS[name]}"
+
+
+def needs(item, name):
+    """True unless the file's mark says this build's version of that analysis already went through it."""
+    return mark(name) not in (item.done or [])
+
+
+def merged_marks(done, ran):
+    """The file's marks after this session: an analysis run now replaces its older number; marks
+    of analyses this build does not know (written by a newer one) stay."""
+    ran = {r for r in ran if r in config.MARKS}
+    keep = [d for d in done or [] if d.rsplit("-", 1)[0] not in ran]
+    return sorted(set(keep) | {mark(r) for r in ran})
+
+
 # Why a date is proposed. Stored in English, translated when shown.
 WHY = {
     "missing": N_("The file has no date."),

@@ -1,6 +1,13 @@
 """Fixed rules of the tool. Not user settings."""
+from pathlib import Path
 APP = "ShotTag"
 VERSION = "0.2.0"
+
+# ShotTag's mark in each file it writes (XMP-shottag:Done): the analyses the file has been through,
+# each with a number raised when that analysis changes enough to be worth running again on files
+# an older build already went through. "seen-1" in a file: keywords for what is seen, first kind.
+MARKS = {"dates": 1, "places": 1, "seen": 1}
+EXIFTOOL_CONFIG = Path(__file__).resolve().parent / "data" / "exiftool.config"
 
 PHOTO_EXT = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".heic", ".heif", ".webp", ".dng", ".cr2", ".cr3",
              ".nef", ".arw", ".orf", ".rw2", ".raf", ".gif"}
@@ -32,7 +39,9 @@ READ_TAGS = ["EXIF:DateTimeOriginal", "EXIF:CreateDate", "XMP-exif:DateTimeOrigi
              "Make", "HandlerDescription", "CompressorName",
              "XMP-iptcExt:Event",
              # the photo's own UTC offset (+01:00): real time across time zones, for sorting
-             "EXIF:OffsetTimeOriginal"]
+             "EXIF:OffsetTimeOriginal",
+             # ShotTag's own mark: which version wrote the file, which analyses it went through
+             "XMP-shottag:Version", "XMP-shottag:Done"]
 # Formats where ShotTag also writes the old IPTC block (keywords, place text), as Lightroom does
 IPTC_EXT = {".jpg", ".jpeg", ".tif", ".tiff"}
 SCAN_CHUNK = 250

@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 from helpers.media import make_photo, sha256, exiftool_json
-from shottag import i18n, index, journal, ocr, proposals as P, scan, tagger, writer
+from shottag import config, i18n, index, journal, ocr, proposals as P, scan, tagger, writer
 from shottag.exif import ExifTool
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -167,3 +167,25 @@ def test_keywords_step_and_search_box_in_the_interface(qapp_instance, tmp_path):
     assert Path(first).name == "sign.jpg"
     w.close()
     i18n.set_language("en")
+
+
+def test_keywords_this_build_already_proposed_are_not_proposed_again(qapp_instance, tmp_path):
+    """ShotTag's mark says "seen-N": the file went through this build's keywords, so none are proposed.
+    A file marked by an older kind of the analysis gets proposals again."""
+    from shottag.exif import ExifTool
+    from shottag.ui import MainWindow
+    import shutil
+    cat_row = next(r for r in COCO if r["labels"] == ["Animals", "Cat"])
+    done, old = tmp_path / "done.jpg", tmp_path / "old.jpg"
+    for f, mark in ((done, f"seen-{config.MARKS['seen']}"), (old, f"seen-{config.MARKS['seen'] - 1}")):
+        shutil.copy(ROOT / "vendor" / "coco" / cat_row["file"], f)
+        with ExifTool() as et:
+            et.write(f, [f"-XMP-shottag:Done={mark}"])
+    w = MainWindow()
+    w.lang_box.setCurrentIndex(0)
+    w.load_folder(tmp_path, show_progress=False)
+    w.find_keywords(show_progress=False)
+    tags = {Path(p.path).name: p.new for p in w.proposals if p.field == "tags"}
+    assert "done.jpg" not in tags
+    assert "Cat" in tags.get("old.jpg", [])
+    w.close()
