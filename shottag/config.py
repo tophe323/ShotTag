@@ -27,7 +27,12 @@ READ_TAGS = ["EXIF:DateTimeOriginal", "EXIF:CreateDate", "XMP-exif:DateTimeOrigi
              "IPTC:City", "XMP-photoshop:City", "IPTC:Province-State", "XMP-photoshop:State",
              "IPTC:Country-PrimaryLocationName", "XMP-photoshop:Country",
              "IPTC:Country-PrimaryLocationCode", "XMP-iptcCore:CountryCode", "IPTC:Sub-location", "XMP-iptcCore:Location",
-             "IPTC:CodedCharacterSet", "IPTC:ApplicationRecordVersion"]
+             "IPTC:CodedCharacterSet", "IPTC:ApplicationRecordVersion",
+             # which camera: only GoPro and DJI videos carry a GPS track worth reading in full
+             "Make", "HandlerDescription", "CompressorName",
+             "XMP-iptcExt:Event",
+             # the photo's own UTC offset (+01:00): real time across time zones, for sorting
+             "EXIF:OffsetTimeOriginal"]
 # Formats where ShotTag also writes the old IPTC block (keywords, place text), as Lightroom does
 IPTC_EXT = {".jpg", ".jpeg", ".tif", ".tiff"}
 SCAN_CHUNK = 250

@@ -189,3 +189,63 @@ def test_a_cloud_data_folder_needs_a_yes(qapp_instance, tmp_path):
     assert "Google Drive" in dlg.warning.text()
     dlg.accept_cloud.setChecked(True)
     assert dlg.ok.isEnabled()
+
+
+def test_sort_my_pictures_through_the_interface(qapp_instance, tmp_path):
+    """Start page -> Sort my pictures -> folder read -> album renamed by typing -> moved after the
+    dry run -> undone from the journal page, every byte back."""
+    import datetime as dt
+    from PySide6.QtWidgets import QMessageBox
+    from shottag.ui import MainWindow
+    cam = tmp_path / "Camera"
+    for d in range(8):
+        t = dt.datetime(2024, 10, 1 + d, 18)
+        make_photo(cam / t.strftime("%Y-%m-%d %H.%M.%S.jpg"), date=t.strftime("%Y:%m:%d %H:%M:%S"), gps=(50.70, 4.60), seed=d)
+    for k in range(18):
+        t = dt.datetime(2024, 11, 5, 10) + dt.timedelta(minutes=40 * k)
+        make_photo(cam / t.strftime("%Y-%m-%d %H.%M.%S.jpg"), date=t.strftime("%Y:%m:%d %H:%M:%S"), gps=(41.15, -8.61),
+                   seed=50 + k)
+    root = tmp_path / "Pictures"
+    root.mkdir()
+    before = {k: v for k, v in tree_hashes(tmp_path).items() if k.startswith(("Camera", "Pictures"))}
+    w = MainWindow()
+    w.lang_box.setCurrentIndex(0)
+    w.settings["pictures_root"] = str(root)
+    w.settings["mode"] = "infile"
+    w.show()
+    QTest.mouseClick(w.choice_buttons["sort"], Qt.LeftButton)              # 1 click on the start page
+    assert w.stack.currentIndex() == w.SORT and w.page_titles()[1] == "Albums"
+    w.start_sorting(cam, show_progress=False)
+    page = w.sort_pages[1]
+    w.go(w.SORT + 1)
+    assert page.albums.count() == 1
+    page.name.setFocus()
+    page.name.selectAll()
+    QTest.keyClicks(page.name, "Porto")
+    assert "2024-11-05 - Porto" in page.where.text()
+    assert w.sorting_pending() == 0
+    seen = {}
+
+    def look(dlg):
+        seen["rows"] = dlg.findChild(QTableWidget, "move_dryrun").rowCount()
+        return True
+    done = w.apply_sorting(confirm=look, confirm_delete=lambda text: False)
+    assert seen["rows"] == 18 and done
+    album = root / "2024" / "2024-11-05 - Porto"
+    assert len(list(album.glob("*.jpg"))) == 18
+    assert w.sort_pages[5].improve.isVisibleTo(w.sort_pages[5])
+    jp = w.journal_page
+    jp.reload()
+    mp = pytest.MonkeyPatch()
+    mp.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
+    mp.setattr(QMessageBox, "information", lambda *a, **k: None)
+    try:
+        for r in range(jp.table.rowCount()):        # newest first: the album names, then the moves
+            jp.table.setCurrentCell(0 if r == 0 else r, 0)
+            jp.undo()
+    finally:
+        mp.undo()
+    after = {k: v for k, v in tree_hashes(tmp_path).items() if k.startswith(("Camera", "Pictures")) and ".shottag" not in k}
+    assert after == before
+    w.close()
+    i18n.set_language("en")

@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS faces (
   emb BLOB, name TEXT, img_w INTEGER, img_h INTEGER);
 CREATE INDEX IF NOT EXISTS faces_path ON faces(path);
 CREATE TABLE IF NOT EXISTS done (path TEXT PRIMARY KEY, stamp TEXT, n INTEGER);
+CREATE TABLE IF NOT EXISTS not_person (face INTEGER, name TEXT, PRIMARY KEY (face, name));
 """
 
 
@@ -71,6 +72,44 @@ class FaceIndex:
 
     def name(self, face_ids, name):
         self.db.executemany("UPDATE faces SET name=? WHERE id=?", [(name or None, i) for i in face_ids])
+        if name:      # naming a face yourself overrides an earlier "not this person"
+            self.db.executemany("DELETE FROM not_person WHERE face=? AND name=?", [(i, name) for i in face_ids])
+
+    def not_this_person(self, face_ids, name):
+        """These faces are not this person: a face named so loses the name, and none of them is
+        proposed as this person again. Kept in faces.sqlite, in the data folder."""
+        self.db.execute("BEGIN")
+        self.db.executemany("INSERT OR IGNORE INTO not_person VALUES (?,?)", [(i, name) for i in face_ids])
+        self.db.executemany("UPDATE faces SET name=NULL WHERE id=? AND name=?", [(i, name) for i in face_ids])
+        self.db.execute("COMMIT")
+
+    def rejected(self):
+        """{face id: {names it is not}}"""
+        out = {}
+        for f, n in self.db.execute("SELECT face, name FROM not_person"):
+            out.setdefault(f, set()).add(n)
+        return out
+
+    def faces_of(self, name):
+        """Every face of a person: the ones named so, and the ones that would be proposed as them,
+        best match first. [face meta + named (bool) + score]."""
+        meta, embs = self.all()
+        out = []
+        named = [i for i, m in enumerate(meta) if m["name"] == name]
+        if not named:
+            return out
+        ref = embs[named]
+        others = [i for i, m in enumerate(meta) if m["name"] and m["name"] != name]
+        no = self.rejected()
+        for i, m in enumerate(meta):
+            if m["name"] == name:
+                out.append(dict(m, named=True, score=1.0))
+            elif not m["name"] and name not in no.get(m["id"], ()):
+                s = float((ref @ embs[i]).max())
+                if s >= F.MATCH and (not others or s >= float((embs[others] @ embs[i]).max())):
+                    out.append(dict(m, named=False, score=s))
+        out.sort(key=lambda f: (not f["named"], -f["score"]))
+        return out
 
     def names(self):
         return [r[0] for r in self.db.execute("SELECT DISTINCT name FROM faces WHERE name IS NOT NULL ORDER BY name")]
@@ -118,6 +157,7 @@ def propose(index, items):
     ref = embs[named]
     ref_names = [meta[i]["name"] for i in named]
     by_path = {str(i.path): i for i in items}
+    no = index.rejected() if hasattr(index, "rejected") else {}
     out = []
     for i, m in enumerate(meta):
         if m["name"]:
@@ -125,7 +165,10 @@ def propose(index, items):
         sims = ref @ embs[i]
         best = {}
         for s, n in zip(sims, ref_names):
-            best[n] = max(best.get(n, -1), float(s))
+            if n not in no.get(m["id"], ()):        # you said this face is not them
+                best[n] = max(best.get(n, -1), float(s))
+        if not best:
+            continue
         name, score = max(best.items(), key=lambda kv: kv[1])
         if score < F.MATCH:
             continue

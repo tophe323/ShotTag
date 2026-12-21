@@ -1,7 +1,7 @@
 """Walks a folder and its subfolders, lists every photo and video, photos first, and reads
 their date, position, favourite star and people with ExifTool. An XMP sidecar beside a file
 (photo.jpg.xmp) counts as part of that file: its values win."""
-import datetime as dt, os
+import datetime as dt, os, re
 from dataclasses import dataclass, field
 from pathlib import Path
 from . import config, exif
@@ -26,6 +26,9 @@ class Item:
     place: dict = field(default_factory=dict)          # {city, state, country, cc, location} as written in the file
     iptc: bool = False         # the file already has an IPTC block
     iptc_utf8: bool = False    # ... marked as UTF-8
+    camera: str = ""           # make, handler and encoder names: "GoPro", "DJI"...
+    event: str = None          # the album's name, XMP-iptcExt:Event
+    offset: str = None         # the photo's own UTC offset, "+01:00"
     error: str = ""
 
     @property
@@ -162,13 +165,32 @@ def apply_meta(item, m):
         if v not in (None, "") and str(v).strip()}
     if place:
         item.place = place
+    off = m.get("OffsetTimeOriginal")
+    if isinstance(off, str) and re.fullmatch(r"[+-]\d{2}:\d{2}", off.strip()):
+        item.offset = off.strip()
+    ev = m.get("Event")
+    if isinstance(ev, dict):            # a language alternative: the default language, else any
+        ev = ev.get("x-default") or next(iter(ev.values()), None)
+    if ev not in (None, ""):
+        item.event = str(ev)
+    cam = " ".join(str(m.get(k) or "") for k in ("Make", "HandlerDescription", "CompressorName")).strip()
+    if cam:
+        item.camera = cam
     if m.get("ApplicationRecordVersion") is not None or m.get("CodedCharacterSet") is not None:
         item.iptc = True
         cs = str(m.get("CodedCharacterSet") or "")
         item.iptc_utf8 = "UTF8" in cs.upper().replace("-", "") or cs.endswith("%G")
 
 
-def read_items(paths, root, et):
+TRACK_NAMES = re.compile(r"^(GOPR|GP\d|GH\d|GX\d|GS\d|DJI_)", re.I)
+
+
+def has_track(item):
+    """GoPro and DJI videos keep their GPS in a track of their own; phone videos do not."""
+    return bool(TRACK_NAMES.match(item.path.name)) or any(w in item.camera.lower() for w in ("gopro", "dji"))
+
+
+def read_items(paths, root, et, tracks=True):
     """Items for these paths, with their metadata read in one ExifTool call (and one for sidecars)."""
     root = Path(root)
     items = []
@@ -185,10 +207,24 @@ def read_items(paths, root, et):
         if it:
             apply_meta(it, m)
     # Videos with no position in their tags may carry the camera's own GPS track (GoPro GPMF, DJI)
-    vids = [i for i in items if i.kind == "video" and not i.gps and i.path.suffix.lower() in config.VIDEO_WRITABLE]
+    # Reading a track means reading the whole video: only for action cameras and drones, not every phone clip
+    vids = [i for i in items if tracks and i.kind == "video" and not i.gps
+            and i.path.suffix.lower() in config.VIDEO_WRITABLE and has_track(i)]
     if vids:
-        for m in et.read([i.path for i in vids], ["GPSLatitude", "GPSLongitude"],
-                         extra=("-ee3", "-G3", "-a", "-api", "LargeFileSupport=1")):
+        track_args = (["GPSLatitude", "GPSLongitude"], ("-ee3", "-G3", "-a", "-api", "LargeFileSupport=1"))
+        try:
+            found = et.read([i.path for i in vids], *track_args)
+        except exif.ExifToolError:
+            # ExifTool can fail on one video's track (seen on a DJI Avata 2 clip): one at a time,
+            # skipping the one it cannot read, so the rest of the scan goes on
+            found = []
+            for v in vids:
+                try:
+                    found += et.read([v.path], *track_args)
+                except exif.ExifToolError as e:
+                    v.error = f"track not readable: {e}"[:300]
+                    et.kill()
+        for m in found:
             it = by.get(os.path.normcase(str(Path(m.get("SourceFile", "")))))
             lat = next((v for k, v in m.items() if k.endswith("GPSLatitude") and isinstance(v, (int, float))), None)
             lon = next((v for k, v in m.items() if k.endswith("GPSLongitude") and isinstance(v, (int, float))), None)
@@ -203,8 +239,9 @@ def read_items(paths, root, et):
     return items
 
 
-def scan(root, progress=None, cancelled=lambda: False, et=None):
-    """Every media file under root as Items, photos first."""
+def scan(root, progress=None, cancelled=lambda: False, et=None, tracks=True):
+    """Every media file under root as Items, photos first. tracks=False skips reading GoPro and
+    drone videos in full for their GPS track (sorting does not need it, and it is slow)."""
     paths = list_media(root)
     own = et is None
     et = et or exif.ExifTool()
@@ -213,9 +250,34 @@ def scan(root, progress=None, cancelled=lambda: False, et=None):
         for i in range(0, len(paths), config.SCAN_CHUNK):
             if cancelled():
                 break
-            out += read_items(paths[i:i + config.SCAN_CHUNK], root, et)
+            out += read_items(paths[i:i + config.SCAN_CHUNK], root, et, tracks)
             if progress:
                 progress(len(out), len(paths))
+    finally:
+        if own:
+            et.close()
+    return out
+
+
+def scan_folders(folders, progress=None, cancelled=lambda: False, et=None):
+    """Several folders (albums just made), each read with its parent as the root, so the album's
+    own name counts as a folder name for its date."""
+    jobs = [(p, Path(f).parent) for f in folders for p in list_media(f)]
+    own = et is None
+    et = et or exif.ExifTool()
+    out = []
+    try:
+        for i in range(0, len(jobs), config.SCAN_CHUNK):
+            if cancelled():
+                break
+            chunk = jobs[i:i + config.SCAN_CHUNK]
+            by_root = {}
+            for p, r in chunk:
+                by_root.setdefault(r, []).append(p)
+            for r, paths in by_root.items():
+                out += read_items(paths, r, et)
+            if progress:
+                progress(len(out), len(jobs))
     finally:
         if own:
             et.close()

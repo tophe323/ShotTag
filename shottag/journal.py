@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS entries (
   id INTEGER PRIMARY KEY, batch INTEGER, path TEXT, target TEXT, mode TEXT, existed INTEGER,
   before_hash TEXT, after_hash TEXT, media_hash TEXT, before_blob BLOB, backup TEXT,
   changes TEXT, status TEXT, message TEXT, time TEXT, undone TEXT);
+CREATE TABLE IF NOT EXISTS moves (
+  id INTEGER PRIMARY KEY, batch INTEGER, src TEXT, dst TEXT, size INTEGER, mtime INTEGER, sha256 TEXT,
+  status TEXT, message TEXT, time TEXT, undone TEXT);
 """
 # Columns added since the first version, added to older journals when they are opened
 LATER_COLUMNS = {"patch": "BLOB", "keep_start": "INTEGER", "keep_end": "INTEGER"}
@@ -58,6 +61,20 @@ class Journal:
         return self.db.execute(f"INSERT INTO entries (batch,{cols}) VALUES (?{',?' * len(e)})",
                                (batch, *e.values())).lastrowid
 
+    def add_move(self, batch, **m):
+        m.setdefault("time", now())
+        cols = ",".join(m)
+        return self.db.execute(f"INSERT INTO moves (batch,{cols}) VALUES (?{',?' * len(m)})", (batch, *m.values())).lastrowid
+
+    def update_move(self, move_id, **fields):
+        sets = ",".join(f"{k}=?" for k in fields)
+        self.db.execute(f"UPDATE moves SET {sets} WHERE id=?", (*fields.values(), move_id))
+
+    def moves(self, batch):
+        cur = self.db.execute("SELECT * FROM moves WHERE batch=? ORDER BY id", (batch,))
+        names = [c[0] for c in cur.description]
+        return [dict(zip(names, r)) for r in cur.fetchall()]
+
     def update(self, entry_id, **fields):
         sets = ",".join(f"{k}=?" for k in fields)
         self.db.execute(f"UPDATE entries SET {sets} WHERE id=?", (*fields.values(), entry_id))
@@ -75,7 +92,8 @@ class Journal:
 
     def batches(self):
         cur = self.db.execute("SELECT b.id, b.started, b.mode, b.root, b.undone, "
-                              "(SELECT COUNT(*) FROM entries e WHERE e.batch=b.id AND e.status='written'), b.uid "
+                              "(SELECT COUNT(*) FROM entries e WHERE e.batch=b.id AND e.status='written') + "
+                              "(SELECT COUNT(*) FROM moves m WHERE m.batch=b.id AND m.status IN ('moved', 'recycled')), b.uid "
                               "FROM batches b ORDER BY b.id DESC")
         return [dict(id=r[0], started=r[1], mode=r[2], root=r[3], undone=r[4], written=r[5], uid=r[6])
                 for r in cur.fetchall()]
@@ -96,7 +114,8 @@ class Journal:
             ctypes.windll.kernel32.SetFileAttributesW(str(dest.parent), 0x2)     # hidden, like .git
         copy = Journal(dest)
         try:
-            cols = [r[1] for r in self.db.execute("PRAGMA table_info(entries)") if r[1] not in ("id", "batch")]
+            tables = {t: [r[1] for r in self.db.execute(f"PRAGMA table_info({t})") if r[1] not in ("id", "batch")]
+                      for t in ("entries", "moves")}
             for b in self.db.execute("SELECT id, started, mode, root, undone, uid FROM batches WHERE root=?",
                                      (str(root),)).fetchall():
                 bid, started, mode, broot, undone, uid = b
@@ -105,13 +124,15 @@ class Journal:
                 if row:
                     did = row[0]
                     copy.db.execute("UPDATE batches SET undone=? WHERE id=?", (undone, did))
-                    copy.db.execute("DELETE FROM entries WHERE batch=?", (did,))
+                    for t in tables:
+                        copy.db.execute(f"DELETE FROM {t} WHERE batch=?", (did,))
                 else:
                     did = copy.db.execute("INSERT INTO batches (started, mode, root, undone, uid) VALUES (?,?,?,?,?)",
                                           (started, mode, broot, undone, uid)).lastrowid
-                for e in self.db.execute(f"SELECT {','.join(cols)} FROM entries WHERE batch=? ORDER BY id", (bid,)):
-                    copy.db.execute(f"INSERT INTO entries (batch,{','.join(cols)}) VALUES (?{',?' * len(cols)})",
-                                    (did, *e))
+                for t, cols in tables.items():
+                    for e in self.db.execute(f"SELECT {','.join(cols)} FROM {t} WHERE batch=? ORDER BY id", (bid,)):
+                        copy.db.execute(f"INSERT INTO {t} (batch,{','.join(cols)}) VALUES (?{',?' * len(cols)})",
+                                        (did, *e))
                 copy.db.execute("COMMIT")
         finally:
             copy.close()

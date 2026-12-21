@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from . import config, exif, journal as journal_mod, tools
 from .i18n import N_
-from .proposals import DATE, GPS, PEOPLE, FAVOURITE, REGIONS, PLACE, KEYWORDS
+from .proposals import DATE, GPS, PEOPLE, FAVOURITE, REGIONS, PLACE, KEYWORDS, EVENT
 from .scan import kind_of, sidecar_of
 
 SIDECAR, INFILE = "sidecar", "infile"
@@ -127,7 +127,8 @@ def plan(proposals, items, mode):
             fp.iptc_utf8 = not it.iptc or it.iptc_utf8
         old = {DATE: it.date if it else None, GPS: list(it.gps) if it and it.gps else None,
                PEOPLE: it.people if it else [], FAVOURITE: bool(it and it.rating >= config.FAVOURITE_RATING),
-               REGIONS: it.regions if it else [], KEYWORDS: it.keywords if it else [], PLACE: None}
+               REGIONS: it.regions if it else [], KEYWORDS: it.keywords if it else [], PLACE: None,
+               EVENT: it.event if it else None}
         for f, v in merged.items():
             fp.changes.append((f, old.get(f), v))
         if fp.possible and not fp.changes:
@@ -192,6 +193,8 @@ def assignments(fp, width=0, height=0):
                 for t in tags:
                     a += [f"-{t}-={n}", f"-{t}+={n}"]
                 wrote_iptc = wrote_iptc or iptc
+        elif f == EVENT:
+            a.append(f"-XMP-iptcExt:Event={new}")
         elif f == PLACE:
             pairs = [("XMP-photoshop:City", "city"), ("XMP-photoshop:State", "state"),
                      ("XMP-photoshop:Country", "country"), ("XMP-iptcCore:CountryCode", "cc")]
@@ -229,6 +232,8 @@ def compare(fp, it):
             probs.append(f"people {it.people} != {new}")
         elif f == REGIONS and sorted(r["name"] for r in it.regions) != sorted(r["name"] for r in new):
             probs.append("regions")
+        elif f == EVENT and it.event != new:
+            probs.append(f"event {it.event} != {new}")
         elif f == KEYWORDS and any(k not in it.keywords for k in new):
             probs.append(f"keywords {it.keywords} != {new}")
         elif f == PLACE and any(it.place.get(k) != v for k, v in new.items() if v):

@@ -2,6 +2,7 @@
 MP4 box reader in helpers) with its picture, sound and telemetry samples untouched, or is
 reported "not possible" by name. Never silently nothing."""
 import pytest
+from pathlib import Path
 from helpers import videos as V
 from helpers.media import sha256, tree_hashes, exiftool_json, exiv2_values
 from shottag import scan, writer, journal, places, proposals as P
@@ -112,3 +113,47 @@ def test_video_date_in_file(made, tmp_path):
     assert plans[0].message == "Written in the file."
     m = exiftool_json(phone[0].path, "QuickTime:CreateDate", extra=("-api", "QuickTimeUTC"))
     assert m["CreateDate"].startswith("2021:08:14 18:30:00")
+
+
+def test_phone_videos_are_not_read_in_full(tmp_path, monkeypatch):
+    """Looking for a GPS track reads the whole video: only GoPro and DJI ones are read that way."""
+    from shottag import scan as S
+    from shottag.exif import ExifTool
+    src = tmp_path / "phone"
+    V.make_video(src / "2024-11-05 19.50.56.mp4")
+    V.make_gopro_like(src / "GOPR0002.MP4", 45.9237, 6.8694)
+    asked = []
+    real = ExifTool.read
+
+    def watch(self, paths, tags=(), extra=()):
+        if "-ee3" in extra:
+            asked.extend(Path(p).name for p in paths)
+        return real(self, paths, tags, extra)
+    monkeypatch.setattr(ExifTool, "read", watch)
+    with ExifTool() as et:
+        items = S.scan(src, et=et)
+    assert asked == ["GOPR0002.MP4"]
+    gopro = next(i for i in items if i.path.name == "GOPR0002.MP4")
+    assert abs(gopro.track_gps[0] - 45.9237) < 1e-4
+
+
+def test_one_video_exiftool_cannot_read_does_not_stop_the_scan(tmp_path, monkeypatch):
+    """ExifTool can fail on one drone video's track (a Perl error): that video is skipped, the
+    others keep their track, and the scan finishes."""
+    from shottag import scan as S
+    from shottag.exif import ExifTool, ExifToolError
+    src = tmp_path / "drone"
+    V.make_gopro_like(src / "GOPR0003.MP4", 45.9237, 6.8694)
+    V.make_dji_like(src / "DJI_0004.MP4")
+    real = ExifTool.read
+
+    def broken(self, paths, tags=(), extra=()):
+        if "-ee3" in extra and any(Path(p).name == "DJI_0004.MP4" for p in paths):
+            raise ExifToolError("ExifTool stopped: Can't use string as a HASH ref")
+        return real(self, paths, tags, extra)
+    monkeypatch.setattr(ExifTool, "read", broken)
+    with ExifTool() as et:
+        items = {i.path.name: i for i in S.scan(src, et=et)}
+    assert set(items) == {"GOPR0003.MP4", "DJI_0004.MP4"}
+    assert abs(items["GOPR0003.MP4"].track_gps[0] - 45.9237) < 1e-4
+    assert items["DJI_0004.MP4"].track_gps is None

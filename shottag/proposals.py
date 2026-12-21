@@ -9,6 +9,7 @@ from .scan import parse_date
 # Fields a proposal can change
 DATE, GPS, PEOPLE, FAVOURITE, REGIONS = "date", "gps", "people", "favourite", "regions"
 PLACE = "place"            # {city, state, country, cc}: the address, as text
+EVENT = "event"            # the album's name (XMP-iptcExt:Event), written when a file joins an album
 KEYWORDS = "keywords"      # never proposed alone: the people's names, added when people are written
 
 # Why a date is proposed. Stored in English, translated when shown.

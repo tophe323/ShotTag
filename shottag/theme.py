@@ -79,6 +79,8 @@ QSplitter::handle { background: transparent; }
 QSplitter::handle:horizontal { width: 12px; }
 #preview { background: white; border: 1px solid #e3e7ec; border-radius: 10px; color: #52606d; }
 #fieldName { background: transparent; border: none; }
+#choice { background: white; border: 1px solid #e3e7ec; border-radius: 10px; }
+#choice:hover { border-color: #0b6e4f; background: #f3faf7; }
 #rail QComboBox { color: #1f2933; }
 """
 
