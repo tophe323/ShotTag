@@ -67,6 +67,12 @@ MEME = ["a meme", "an internet meme with a caption", "a funny meme with text", "
 PHOTO = ["a photo", "a photo of people", "a photo of an animal", "a photo of a street", "a photo of food", "a photo of a room"]
 MEME_MARGIN = 0.01
 MEME_WORDS, MEME_WORDS_MARGIN = 4, -0.02
+# A screenshot of a meme is a meme; an ordinary screenshot (a chat, an app) is not. Screenshots
+# always carry words, so for them only the model decides, with a stricter margin.
+SCREENSHOT_MEME_MARGIN = 0.05
+# A picture saved from an app with its date (no camera data) may be a forwarded photo of people:
+# it needs the strict score too, with no word-count shortcut.
+SAVED_MEME_MARGIN = 0.05
 
 
 def _text_bank(model, name, texts):
@@ -114,8 +120,17 @@ def no_value(paths, model=None, qualities=None):
     return out
 
 
-def memes(items, model):
-    """The received pictures that are memes (the others are just received)."""
+def meme_candidate_screenshot(item):
+    """A cropped screenshot (not the size of a screen, not phone-tall) can be a meme; a full-screen
+    screenshot of an app almost never is."""
+    w, h = item.width, item.height
+    if not w or not h or (w, h) in SCREEN_SIZES or (h, w) in SCREEN_SIZES:
+        return False
+    return max(w, h) / min(w, h) < 1.7
+
+
+def memes(items, model, margin=MEME_MARGIN, use_words=True):
+    """The pictures among items that are memes."""
     from . import ocr
     items = list(items)
     if not items or model is None:
@@ -125,12 +140,12 @@ def memes(items, model):
     if not keys:
         return []
     V = np.stack([vecs[Path(i.path)] for i in keys])
-    margin = (V @ _text_bank(model, "meme", MEME).T).max(1) - (V @ _text_bank(model, "photo", PHOTO).T).max(1)
+    score = (V @ _text_bank(model, "meme", MEME).T).max(1) - (V @ _text_bank(model, "photo", PHOTO).T).max(1)
     out = []
-    for it, m in zip(keys, margin):
-        if m > MEME_MARGIN:
+    for it, m in zip(keys, score):
+        if m > margin:
             out.append(it)
-        elif m > MEME_WORDS_MARGIN and len(ocr.normalise(ocr.read_text(it.path)).split()) >= MEME_WORDS:
+        elif use_words and m > MEME_WORDS_MARGIN and len(ocr.normalise(ocr.read_text(it.path)).split()) >= MEME_WORDS:
             out.append(it)                      # text on it, and not far from a meme
     return out
 
@@ -150,6 +165,9 @@ def is_screenshot(item):
         return None
     w, h = item.width, item.height
     if (w, h) in SCREEN_SIZES or (h, w) in SCREEN_SIZES:
+        return "screenshot"
+    # phone-tall with no camera: a phone screen at a size the list does not know (1080x2412...)
+    if w and h and max(w, h) / min(w, h) >= 1.9 and 600 <= min(w, h) <= 1600:
         return "screenshot"
     return None
 
@@ -254,29 +272,44 @@ def suggest(items, progress=None, cancelled=lambda: False, model=None):
     out = {"screenshots": [], "memes": [], "received": [], "quality": [], "novalue": []}
     qualities = {}
     taken = set()
-    received = []
+    received, shots, saved = [], [], []
     photos = [i for i in items if i.kind == "photo"]
     for n, it in enumerate(photos):
         if cancelled():
             break
         r = is_screenshot(it)
         if r:
-            out["screenshots"].append(Suggestion(it.path, REASONS[r]))
+            shots.append((it, r))
             taken.add(str(it.path))
             continue
         if is_received(it):
             received.append(it)
             taken.add(str(it.path))
             continue
+        if not _has_camera(it) and not it.gps:
+            saved.append(it)               # saved from an app with a date: may be a meme too
         qualities[str(it.path)] = quality(it.path)
         if progress and n % 50 == 0:
             progress(n, len(photos))
+    # Memes: among every picture without a camera behind it, not only the ones without a date
     meme_paths = {str(i.path) for i in memes(received, model)}
+    meme_paths |= {str(i.path) for i in memes(saved, model, SAVED_MEME_MARGIN, use_words=False)}
+    meme_paths |= {str(i.path) for i in memes([it for it, _r in shots if meme_candidate_screenshot(it)], model,
+                                              SCREENSHOT_MEME_MARGIN, use_words=False)}
+    for it, r in shots:
+        if str(it.path) in meme_paths:
+            out["memes"].append(Suggestion(it.path, REASONS["meme"]))
+        else:
+            out["screenshots"].append(Suggestion(it.path, REASONS[r]))
     for it in received:
         if str(it.path) in meme_paths:
             out["memes"].append(Suggestion(it.path, REASONS["meme"]))
         else:
             out["received"].append(Suggestion(it.path, REASONS["received"]))
+    for it in saved:
+        if str(it.path) in meme_paths:
+            out["memes"].append(Suggestion(it.path, REASONS["meme"]))
+            taken.add(str(it.path))
     camera = [i for i in photos if str(i.path) not in taken]
     worthless = no_value([i.path for i in camera if qualities.get(str(i.path))], model, qualities)
     for p, why in worthless.items():

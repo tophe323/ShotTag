@@ -304,3 +304,66 @@ def test_tabs_with_the_model(tmp_path, image_model):
     assert [x.path for x in s["novalue"]] == [rec]
     every = [x.path for rows in s.values() for x in rows]
     assert len(every) == len(set(every)) and keep not in every
+
+
+def test_memes_with_a_date_or_a_screenshot_name_are_still_memes(tmp_path, image_model):
+    """The cause of the misses: memes saved as screenshots (a screenshot's name, a date, a UTC
+    offset) or saved from apps with a date. They belong in Memes; a camera photo never does,
+    and an ordinary screenshot stays a screenshot."""
+    from helpers.media import run, EXIFTOOL
+    rnd = random.Random(21)
+    dated = meme(tmp_path / "2024-11-06 18.20.11.jpg", _coco(_COCO[3]), rnd, "impact")
+    assert run([EXIFTOOL, "-overwrite_original", "-DateTimeOriginal=2024:11:06 18:20:11", "-OffsetTimeOriginal=+01:00",
+                str(dated)]).returncode == 0
+    shot_meme = tmp_path / "Screenshot_20241106-182011.png"
+    Image.open(meme(tmp_path / "tmp.jpg", _coco(_COCO[4]), rnd, "band")).save(shot_meme)
+    (tmp_path / "tmp.jpg").unlink()
+    assert run([EXIFTOOL, "-overwrite_original", "-DateTimeOriginal=2024:11:06 18:20:11", str(shot_meme)]).returncode == 0
+    plain_shot = screenshot(tmp_path / "Screenshot_20241106-190000.png", (1080, 2400), 3)
+    # a full-screen screenshot of an app showing a meme-like picture stays a screenshot: only
+    # cropped screenshots (not the size of a screen) can be memes
+    full = tmp_path / "Screenshot_20241106-191500.png"
+    canvas = Image.new("RGB", (1080, 2400), (20, 20, 24))
+    canvas.paste(Image.open(meme(tmp_path / "tmp2.jpg", _coco(_COCO[6]), rnd, "impact")).resize((1080, 1080)), (0, 600))
+    canvas.save(full)
+    (tmp_path / "tmp2.jpg").unlink()
+    people = camera_photo(tmp_path / "2024-11-06 19.30.00.jpg", 9, Image.open(_coco(_COCO[5])).convert("RGB"))
+    with ExifTool() as et:
+        items = read_items([dated, shot_meme, plain_shot, full, people], tmp_path, et)
+    assert not suggest.is_received(items[0])                # the date kept it out of the meme check before
+    s = suggest.suggest(items, model=image_model)
+    assert sorted(x.path.name for x in s["memes"]) == sorted([dated.name, shot_meme.name])
+    assert sorted(x.path.name for x in s["screenshots"]) == sorted([plain_shot.name, full.name])
+    assert people not in [x.path for rows in s.values() for x in rows if rows is s["memes"]]
+
+
+def test_only_cropped_screenshots_can_be_memes():
+    """On the real folder, full-screen screenshots of apps (chats, maps, banking) scored as memes;
+    the screenshot memes are cropped. A screenshot the size of a screen is not a meme candidate."""
+    from shottag.scan import Item
+    full = Item(Path("C:/x/Screenshot_20241106-190000.png"), (), "photo", width=1080, height=2400)
+    tall = Item(Path("C:/x/Screenshot_20241106-190001.png"), (), "photo", width=1080, height=2340)
+    cropped = Item(Path("C:/x/Screenshot_20241106-190002.png"), (), "photo", width=1440, height=1428)
+    assert not suggest.meme_candidate_screenshot(full)
+    assert not suggest.meme_candidate_screenshot(tall)
+    assert suggest.meme_candidate_screenshot(cropped)
+
+
+def test_phone_tall_pictures_without_a_camera_are_screenshots():
+    """On the real folder, chat and app screenshots saved as JPEG at odd phone sizes passed for
+    'saved pictures' and reached the meme check. A picture with no camera that is phone-tall is a
+    screenshot."""
+    from shottag.scan import Item
+    odd = Item(Path("C:/x/2024-11-06 19.00.00.jpg"), (), "photo", width=1080, height=2412, date="2024:11:06 19:00:00")
+    wide = Item(Path("C:/x/2024-11-06 19.00.01.jpg"), (), "photo", width=1600, height=1200, date="2024:11:06 19:00:01")
+    camera = Item(Path("C:/x/2024-11-06 19.00.02.jpg"), (), "photo", width=1080, height=2412, camera="Google",
+                  date="2024:11:06 19:00:02")
+    assert suggest.is_screenshot(odd) == "screenshot"
+    assert suggest.is_screenshot(wide) is None
+    assert suggest.is_screenshot(camera) is None
+
+
+def test_a_dated_photo_without_a_camera_needs_the_strict_meme_score():
+    """A photo of people forwarded with its date but no camera data must not pass as a meme on the
+    lenient score received pictures get."""
+    assert suggest.SAVED_MEME_MARGIN >= suggest.SCREENSHOT_MEME_MARGIN > suggest.MEME_MARGIN
