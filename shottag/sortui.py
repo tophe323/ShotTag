@@ -11,7 +11,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QDial
 from . import library, sorting, theme
 from .i18n import N_, ntr, tr
 
-SORT_STEPS = (N_("Source folder"), N_("Albums"), N_("Screenshots"), N_("Memes"), N_("Quality"), N_("Move"))
+SORT_STEPS = (N_("Source folder"), N_("Albums"), N_("Screenshots"), N_("Memes"), N_("Received"), N_("Quality"),
+              N_("No value"), N_("Move"))
+SUGGESTION_TABS = ("screenshots", "memes", "received", "quality", "novalue")
 REASONS = {
     "same_day_start": N_("Taken the same day the trip starts, before you got there."),
     "same_day_end": N_("Taken the same day the trip ends, after you left."),
@@ -333,10 +335,15 @@ class SuggestionsPage(QWidget):
     TEXT = {
         "screenshots": (N_("Screenshots"), N_("Screenshots found in the folder. Kept ones go to your screenshots folder; "
                                               "deleted ones go to the Recycle Bin.")),
-        "memes": (N_("Memes"), N_("Pictures that look like memes or images received from others. Kept ones go to your "
-                               "memes folder; deleted ones go to the Recycle Bin.")),
-        "quality": (N_("Quality"), N_("Blurred or badly exposed pictures, near-duplicates of a better shot, and pictures "
-                                    "that seem to have no value. Suggestions only: nothing is deleted unless you say so.")),
+        "memes": (N_("Memes"), N_("Memes: text over a picture, or pictures made to be shared. Kept ones go to your memes "
+                               "folder; deleted ones go to the Recycle Bin.")),
+        "received": (N_("Received"), N_("Pictures received or saved from apps that are not memes. Kept ones stay where "
+                                      "they are; deleted ones go to the Recycle Bin.")),
+        "novalue": (N_("No value"), N_("Pictures that do not seem worth keeping: receipts, documents, labels, parking "
+                                     "spaces, and shots taken by accident. Suggestions only: nothing is deleted unless you "
+                                     "say so.")),
+        "quality": (N_("Quality"), N_("Blurred or badly exposed pictures, and near-duplicates of a better shot. Suggestions "
+                                    "only: nothing is deleted unless you say so.")),
     }
 
     def __init__(self, win, kind):

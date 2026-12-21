@@ -29,16 +29,16 @@ class Flow:
     def __init__(self, source, root, layout, et=None, gz=None):
         self.source, self.root, self.layout, self.et, self.gz = Path(source), Path(root), layout, et, gz
         self.items, self.plan = [], None
-        self.suggestions = {"screenshots": [], "memes": [], "quality": []}
+        self.suggestions = {"screenshots": [], "memes": [], "received": [], "quality": [], "novalue": []}
         self.screenshots_folder = self.memes_folder = None
 
-    def read(self, progress=None, cancelled=lambda: False):
+    def read(self, progress=None, cancelled=lambda: False, model=None):
         """Reads the camera folder and proposes albums. Touches nothing."""
         self.items = scan.scan(self.source, progress, cancelled, et=self.et, tracks=False)
         self.add_known_faces()
         self.plan = sorting.plan(self.items, self.layout, self.root, self.gz)
         from . import suggest
-        self.suggestions = suggest.suggest(self.items, progress, cancelled)
+        self.suggestions = suggest.suggest(self.items, progress, cancelled, model)
         for ev in self.plan.events:
             ev.accepted = True
             for e in ev.edge:

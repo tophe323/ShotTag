@@ -35,7 +35,104 @@ REASONS = {
     "too_dark": N_("Too dark."),
     "too_bright": N_("Too bright."),
     "duplicate": N_("A near-duplicate of a better shot taken just before or after."),
+    "meme": N_("A meme: text over a picture, or a picture made to be shared."),
+    "nearly_blank": N_("An almost uniform picture: probably taken by accident."),
+    "no_detail": N_("Almost no detail: probably a finger over the lens or a shot taken by accident."),
+    "receipt": N_("A receipt or a document."),
+    "label": N_("A label or packaging."),
+    "parking": N_("A parking space or ticket."),
+    "accident": N_("Looks like a shot taken by accident."),
 }
+
+# Pictures with no value: what the local image model sees (SigLIP), against what people keep.
+# A picture is suggested when its best "throwaway" description beats its best "worth keeping"
+# one by NOVALUE_MARGIN, or when it is almost uniform / has almost no detail. Set on a labelled
+# set to favour precision: on 239 real COCO photos worth keeping, none passes.
+NOVALUE_MARGIN = 0.065
+BLANK_CONTRAST = 4.0          # grey levels of spread on a 64x48 copy
+NO_DETAIL = 8.0               # sharpness (variance of the Laplacian)
+JUNK = {
+    "receipt": ["a photo of a receipt", "a photo of a shopping receipt", "a photo of a document",
+                "a photo of a page of text", "a photo of a form"],
+    "label": ["a photo of a product label", "a photo of food packaging", "a photo of a barcode"],
+    "parking": ["a photo of a parking space number", "a photo of a parking ticket"],
+    "accident": ["a photo taken by accident inside a pocket", "a completely black photo", "a blurry photo of the floor",
+                 "a photo of a finger covering the camera lens", "a blank photo of a plain wall"],
+}
+KEEP = ["a photo of people", "a photo of a person", "a photo of friends", "a photo of a family", "a photo of a landscape",
+        "a photo of a city street", "a photo of an animal", "a photo of a meal", "a photo of a building", "a photo of nature",
+        "a photo of a room", "a photo of a vehicle", "a photo of sports", "a photo of children", "a photo of a party"]
+# Memes among received pictures: the model's "meme" against "photo", helped by the words Windows reads
+MEME = ["a meme", "an internet meme with a caption", "a funny meme with text", "a picture with impact font text on it"]
+PHOTO = ["a photo", "a photo of people", "a photo of an animal", "a photo of a street", "a photo of food", "a photo of a room"]
+MEME_MARGIN = 0.01
+MEME_WORDS, MEME_WORDS_MARGIN = 4, -0.02
+
+
+def _text_bank(model, name, texts):
+    cache = model.__dict__.setdefault("_suggest_banks", {})
+    if name not in cache:
+        cache[name] = model.text_vectors(texts)
+    return cache[name]
+
+
+def _vectors(paths, model):
+    vecs = model.image_vectors(list(paths))
+    return {Path(p): v for p, v in zip(paths, vecs) if v is not None}
+
+
+def no_value(paths, model=None, qualities=None):
+    """{path: reason} for pictures that do not seem worth keeping. Image measures first (almost
+    uniform, no detail); then, with the model, receipts, documents, labels and accidental shots."""
+    qualities = qualities if qualities is not None else {}
+    out, rest = {}, []
+    for p in map(Path, paths):
+        q = qualities.get(str(p)) or quality(p)
+        qualities[str(p)] = q
+        if not q:
+            continue
+        if q.contrast < BLANK_CONTRAST:
+            out[p] = "nearly_blank"
+        elif q.sharpness < NO_DETAIL:
+            out[p] = "no_detail"
+        else:
+            rest.append(p)
+    if model is not None and rest:
+        vecs = _vectors(rest, model)
+        keys = list(vecs)
+        V = np.stack([vecs[k] for k in keys])
+        keep = (V @ _text_bank(model, "keep", KEEP).T).max(1)
+        best, best_kind = np.full(len(keys), -9.0), [None] * len(keys)
+        for kind, texts in JUNK.items():
+            sims = (V @ _text_bank(model, "junk_" + kind, texts).T).max(1)
+            for i, v in enumerate(sims):
+                if v > best[i]:
+                    best[i], best_kind[i] = v, kind
+        for i, k in enumerate(keys):
+            if best[i] - keep[i] > NOVALUE_MARGIN:
+                out[k] = best_kind[i]
+    return out
+
+
+def memes(items, model):
+    """The received pictures that are memes (the others are just received)."""
+    from . import ocr
+    items = list(items)
+    if not items or model is None:
+        return []
+    vecs = _vectors([i.path for i in items], model)
+    keys = [i for i in items if Path(i.path) in vecs]
+    if not keys:
+        return []
+    V = np.stack([vecs[Path(i.path)] for i in keys])
+    margin = (V @ _text_bank(model, "meme", MEME).T).max(1) - (V @ _text_bank(model, "photo", PHOTO).T).max(1)
+    out = []
+    for it, m in zip(keys, margin):
+        if m > MEME_MARGIN:
+            out.append(it)
+        elif m > MEME_WORDS_MARGIN and len(ocr.normalise(ocr.read_text(it.path)).split()) >= MEME_WORDS:
+            out.append(it)                      # text on it, and not far from a meme
+    return out
 
 
 def _has_camera(item):
@@ -70,6 +167,7 @@ def is_received(item):
 class Quality:
     reasons: list = field(default_factory=list)
     sharpness: float = 0.0
+    contrast: float = 0.0
     brightness: float = 0.0
     fingerprint: int = 0
 
@@ -99,7 +197,8 @@ def quality(path):
     sharp = float(lap.var())
     light = g / 255.0
     mean, p05, p95 = float(light.mean()), float(np.percentile(light, 5)), float(np.percentile(light, 95))
-    q = Quality(sharpness=sharp, brightness=mean, fingerprint=_fingerprint(g))
+    small = np.asarray(Image.fromarray(g.astype("uint8")).resize((64, 48), Image.BILINEAR), np.float32)
+    q = Quality(sharpness=sharp, brightness=mean, fingerprint=_fingerprint(g), contrast=float(small.std()))
     if mean < DARK and p95 < 0.35:
         q.reasons.append("too_dark")
     elif mean > BRIGHT and p05 > 0.70:
@@ -147,13 +246,15 @@ def near_duplicates(items, qualities=None):
     return out
 
 
-def suggest(items, progress=None, cancelled=lambda: False):
-    """{"screenshots": [...], "memes": [...], "quality": [...]} of sortflow.Suggestion, one per
-    picture at most, each with its reason."""
+def suggest(items, progress=None, cancelled=lambda: False, model=None):
+    """{"screenshots", "memes", "received", "quality", "novalue"}: lists of sortflow.Suggestion,
+    one per picture at most, each with its reason. With the local image model (tagger.Tagger),
+    memes are told from other received pictures and throwaway shots are recognised."""
     from .sortflow import Suggestion
-    out = {"screenshots": [], "memes": [], "quality": []}
+    out = {"screenshots": [], "memes": [], "received": [], "quality": [], "novalue": []}
     qualities = {}
     taken = set()
+    received = []
     photos = [i for i in items if i.kind == "photo"]
     for n, it in enumerate(photos):
         if cancelled():
@@ -163,19 +264,30 @@ def suggest(items, progress=None, cancelled=lambda: False):
             out["screenshots"].append(Suggestion(it.path, REASONS[r]))
             taken.add(str(it.path))
             continue
-        r = is_received(it)
-        if r:
-            out["memes"].append(Suggestion(it.path, REASONS[r]))
+        if is_received(it):
+            received.append(it)
             taken.add(str(it.path))
             continue
-        q = quality(it.path)
-        qualities[str(it.path)] = q
-        if q and q.reasons:
-            out["quality"].append(Suggestion(it.path, REASONS[q.reasons[0]]))
-            taken.add(str(it.path))
+        qualities[str(it.path)] = quality(it.path)
         if progress and n % 50 == 0:
             progress(n, len(photos))
+    meme_paths = {str(i.path) for i in memes(received, model)}
+    for it in received:
+        if str(it.path) in meme_paths:
+            out["memes"].append(Suggestion(it.path, REASONS["meme"]))
+        else:
+            out["received"].append(Suggestion(it.path, REASONS["received"]))
     camera = [i for i in photos if str(i.path) not in taken]
-    for weaker, _best in near_duplicates(camera, qualities).items():
+    worthless = no_value([i.path for i in camera if qualities.get(str(i.path))], model, qualities)
+    for p, why in worthless.items():
+        out["novalue"].append(Suggestion(Path(p), REASONS[why]))
+        taken.add(str(p))
+    for it in camera:
+        q = qualities.get(str(it.path))
+        if str(it.path) not in taken and q and q.reasons:
+            out["quality"].append(Suggestion(it.path, REASONS[q.reasons[0]]))
+            taken.add(str(it.path))
+    rest = [i for i in camera if str(i.path) not in taken]
+    for weaker, _best in near_duplicates(rest, qualities).items():
         out["quality"].append(Suggestion(Path(weaker), REASONS["duplicate"]))
     return out

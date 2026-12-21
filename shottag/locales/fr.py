@@ -140,7 +140,6 @@ MESSAGES = {
     # --- 0.3 sorting
     'Album': 'Album',
     'Albums': 'Albums',
-    'Blurred or badly exposed pictures, near-duplicates of a better shot, and pictures that seem to have no value. Suggestions only: nothing is deleted unless you say so.': "Photos floues ou mal exposées, quasi-doublons d'une meilleure prise, et photos qui semblent sans intérêt. Ce ne sont que des suggestions : rien n'est supprimé sans votre accord.",
     'Check before moving': 'Vérifier avant de déplacer',
     'Check before moving…': 'Vérifier avant de déplacer…',
     'Choose the folder to sort': 'Choisissez le dossier à trier',
@@ -175,7 +174,6 @@ MESSAGES = {
     'Not restored: the file is no longer where ShotTag put it.': "Non remis en place : le fichier n'est plus là où ShotTag l'a mis.",
     'Nothing to suggest here.': 'Rien à suggérer ici.',
     'Pictures': 'Photos',
-    'Pictures that look like memes or images received from others. Kept ones go to your memes folder; deleted ones go to the Recycle Bin.': 'Images qui ressemblent à des mèmes ou à des images reçues. Celles que vous gardez vont dans votre dossier de mèmes ; celles que vous supprimez vont à la Corbeille.',
     'Quality': 'Qualité',
     'Recycle Bin': 'Corbeille',
     'Rename each album as you like. Pictures that probably belong to it but do not fit cleanly are listed below with the reason: I includes one, L leaves it where it is.': 'Renommez chaque album comme vous voulez. Les photos qui en font probablement partie sans y entrer clairement sont listées ci-dessous avec la raison : I en inclut une, L la laisse où elle est.',
@@ -241,6 +239,20 @@ MESSAGES = {
     # --- 0.3 people as a reason
     'Taken the same day, with people of this album: {people}.': 'Prise le même jour, avec des personnes de cet album : {people}.',
     'People of this album are on it too: {people}.': 'Des personnes de cet album y figurent aussi : {people}.',
+    # --- 0.3 memes and no value
+    'A label or packaging.': 'Une étiquette ou un emballage.',
+    'A meme: text over a picture, or a picture made to be shared.': 'Un mème : du texte sur une image, ou une image faite pour être partagée.',
+    'A parking space or ticket.': 'Une place ou un ticket de parking.',
+    'A receipt or a document.': 'Un ticket de caisse ou un document.',
+    'Almost no detail: probably a finger over the lens or a shot taken by accident.': "Presque aucun détail : sans doute un doigt sur l'objectif ou une photo prise par erreur.",
+    'An almost uniform picture: probably taken by accident.': 'Une image presque uniforme : sans doute prise par erreur.',
+    'Blurred or badly exposed pictures, and near-duplicates of a better shot. Suggestions only: nothing is deleted unless you say so.': "Photos floues ou mal exposées, et quasi-doublons d'une meilleure prise. Ce ne sont que des suggestions : rien n'est supprimé sans votre accord.",
+    'Looks like a shot taken by accident.': 'Semble prise par erreur.',
+    'Memes: text over a picture, or pictures made to be shared. Kept ones go to your memes folder; deleted ones go to the Recycle Bin.': 'Mèmes : du texte sur une image, ou des images faites pour être partagées. Ceux que vous gardez vont dans votre dossier de mèmes ; ceux que vous supprimez vont à la Corbeille.',
+    'No value': 'Sans intérêt',
+    'Pictures received or saved from apps that are not memes. Kept ones stay where they are; deleted ones go to the Recycle Bin.': 'Images reçues ou enregistrées depuis des applications, qui ne sont pas des mèmes. Celles que vous gardez restent où elles sont ; celles que vous supprimez vont à la Corbeille.',
+    'Pictures that do not seem worth keeping: receipts, documents, labels, parking spaces, and shots taken by accident. Suggestions only: nothing is deleted unless you say so.': "Photos qui ne semblent pas valoir la peine d'être gardées : tickets, documents, étiquettes, places de parking et photos prises par erreur. Ce ne sont que des suggestions : rien n'est supprimé sans votre accord.",
+    'Received': 'Reçues',
 }
 
 PLURALS = {

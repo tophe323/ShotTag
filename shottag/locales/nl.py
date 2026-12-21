@@ -140,7 +140,6 @@ MESSAGES = {
     # --- 0.3 sorting
     'Album': 'Album',
     'Albums': 'Albums',
-    'Blurred or badly exposed pictures, near-duplicates of a better shot, and pictures that seem to have no value. Suggestions only: nothing is deleted unless you say so.': "Onscherpe of slecht belichte foto's, bijna-dubbels van een betere opname, en foto's die geen waarde lijken te hebben. Alleen voorstellen: niets wordt verwijderd zonder uw akkoord.",
     'Check before moving': 'Controleren voor het verplaatsen',
     'Check before moving…': 'Controleren voor het verplaatsen…',
     'Choose the folder to sort': 'Kies de map om te sorteren',
@@ -175,7 +174,6 @@ MESSAGES = {
     'Not restored: the file is no longer where ShotTag put it.': 'Niet teruggezet: het bestand staat niet meer waar ShotTag het zette.',
     'Nothing to suggest here.': 'Hier niets voor te stellen.',
     'Pictures': "Foto's",
-    'Pictures that look like memes or images received from others. Kept ones go to your memes folder; deleted ones go to the Recycle Bin.': 'Afbeeldingen die op memes of ontvangen beelden lijken. Wat u bewaart gaat naar uw map voor memes; wat u verwijdert gaat naar de Prullenbak.',
     'Quality': 'Kwaliteit',
     'Recycle Bin': 'Prullenbak',
     'Rename each album as you like. Pictures that probably belong to it but do not fit cleanly are listed below with the reason: I includes one, L leaves it where it is.': "Geef elk album de naam die u wilt. Foto's die er waarschijnlijk bij horen maar niet helemaal passen staan hieronder met de reden: I neemt er een op, L laat ze staan.",
@@ -241,6 +239,20 @@ MESSAGES = {
     # --- 0.3 people as a reason
     'Taken the same day, with people of this album: {people}.': 'Dezelfde dag genomen, met personen uit dit album: {people}.',
     'People of this album are on it too: {people}.': 'Er staan ook personen uit dit album op: {people}.',
+    # --- 0.3 memes and no value
+    'A label or packaging.': 'Een etiket of verpakking.',
+    'A meme: text over a picture, or a picture made to be shared.': 'Een meme: tekst op een afbeelding, of een afbeelding gemaakt om te delen.',
+    'A parking space or ticket.': 'Een parkeerplaats of parkeerticket.',
+    'A receipt or a document.': 'Een kassabon of een document.',
+    'Almost no detail: probably a finger over the lens or a shot taken by accident.': 'Bijna geen detail: waarschijnlijk een vinger voor de lens of een foto per ongeluk.',
+    'An almost uniform picture: probably taken by accident.': 'Een bijna egale afbeelding: waarschijnlijk per ongeluk genomen.',
+    'Blurred or badly exposed pictures, and near-duplicates of a better shot. Suggestions only: nothing is deleted unless you say so.': "Onscherpe of slecht belichte foto's, en bijna-dubbels van een betere opname. Alleen voorstellen: niets wordt verwijderd zonder uw akkoord.",
+    'Looks like a shot taken by accident.': 'Lijkt per ongeluk genomen.',
+    'Memes: text over a picture, or pictures made to be shared. Kept ones go to your memes folder; deleted ones go to the Recycle Bin.': 'Memes: tekst op een afbeelding, of afbeeldingen gemaakt om te delen. Wat u bewaart gaat naar uw map voor memes; wat u verwijdert gaat naar de Prullenbak.',
+    'No value': 'Zonder waarde',
+    'Pictures received or saved from apps that are not memes. Kept ones stay where they are; deleted ones go to the Recycle Bin.': 'Afbeeldingen ontvangen of bewaard vanuit apps die geen memes zijn. Wat u bewaart blijft staan; wat u verwijdert gaat naar de Prullenbak.',
+    'Pictures that do not seem worth keeping: receipts, documents, labels, parking spaces, and shots taken by accident. Suggestions only: nothing is deleted unless you say so.': "Foto's die het bewaren niet waard lijken: kassabonnen, documenten, etiketten, parkeerplaatsen en foto's per ongeluk. Alleen voorstellen: niets wordt verwijderd zonder uw akkoord.",
+    'Received': 'Ontvangen',
 }
 
 PLURALS = {

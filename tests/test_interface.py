@@ -233,7 +233,7 @@ def test_sort_my_pictures_through_the_interface(qapp_instance, tmp_path):
     assert seen["rows"] == 18 and done
     album = root / "2024" / "2024-11-05 - Porto"
     assert len(list(album.glob("*.jpg"))) == 18
-    assert w.sort_pages[5].improve.isVisibleTo(w.sort_pages[5])
+    assert w.sort_pages[-1].improve.isVisibleTo(w.sort_pages[-1])       # the last step: Move
     jp = w.journal_page
     jp.reload()
     mp = pytest.MonkeyPatch()

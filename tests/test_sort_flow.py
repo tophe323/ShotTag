@@ -99,9 +99,9 @@ def test_screenshots_kept_go_to_their_folder_and_received_ones_can_go_to_the_bin
         flow.screenshots_folder = shots_folder
         flow.read()
         assert [s.path for s in flow.suggestions["screenshots"]] == [shot]
-        assert [s.path for s in flow.suggestions["memes"]] == [got]
+        assert [s.path for s in flow.suggestions["received"]] == [got]      # without the model: received, not a meme
         flow.suggestions["screenshots"][0].decision = "keep"
-        flow.suggestions["memes"][0].decision = "delete"
+        flow.suggestions["received"][0].decision = "delete"
         for s in flow.suggestions["quality"]:
             s.decision = "keep"
         asked = []

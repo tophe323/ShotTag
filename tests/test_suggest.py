@@ -144,3 +144,163 @@ def test_suggestions_for_a_folder(labelled):
     shots = {str(x.path) for x in s["screenshots"]}
     assert shots and all(truth[p] == "screenshot" for p in shots)
     assert all(x.decision is None for rows in s.values() for x in rows)    # you decide each one
+
+
+# --- Pictures with no value, and memes: measured with the local image model ---
+
+import json as _json
+from PIL import ImageFont
+
+_ROOT = Path(__file__).resolve().parents[1]
+_COCO = _json.loads((_ROOT / "tests" / "data" / "coco_tags.json").read_text(encoding="utf-8"))["images"]
+
+
+def _coco(r):
+    return _ROOT / "vendor" / "coco" / r["file"]
+
+
+def _table(rnd, w=1600, h=1200):
+    base = np.full((h, w, 3), [rnd.randint(90, 160), rnd.randint(60, 120), rnd.randint(30, 80)], np.int16)
+    base += np.random.default_rng(rnd.randint(0, 9999)).integers(-25, 25, (h, w, 1))
+    return Image.fromarray(np.clip(base, 0, 255).astype("uint8")).filter(ImageFilter.GaussianBlur(1.5))
+
+
+def _paper_on_table(rnd, lines, mono=True):
+    img = _table(rnd)
+    f = ImageFont.truetype("C:/Windows/Fonts/" + ("consola.ttf" if mono else "times.ttf"), rnd.randint(24, 30))
+    paper = Image.new("RGB", (rnd.randint(560, 900), rnd.randint(900, 1100)), (246, 245, 240))
+    d = ImageDraw.Draw(paper)
+    y = 40
+    for ln in lines:
+        d.text((34, y), ln, fill=(25, 25, 25), font=f)
+        y += f.size + 12
+    paper = paper.rotate(rnd.uniform(-10, 10), expand=True, fillcolor=(0, 0, 0))
+    mask = paper.convert("L").point(lambda v: 255 if v > 10 else 0)
+    img.paste(paper, (rnd.randint(20, max(21, 1600 - paper.width - 20)), 0), mask)
+    return img
+
+
+def throwaway(path, kind, rnd):
+    """Shots people do not keep: receipts, papers, labels, pocket, floor, finger, blank wall."""
+    w, h = 1600, 1200
+    if kind == "receipt":
+        items = rnd.sample(["Pain", "Lait", "Oeufs", "Fromage", "Pommes", "Cafe", "Eau", "Beurre", "Jambon", "Riz"], 7)
+        img = _paper_on_table(rnd, ["SUPERMARKET", "Main Street 12", "-" * 26] + [f"{x:<14}{rnd.randint(1, 30)},{rnd.randint(10, 99)}" for x in items]
+                              + ["-" * 26, f"TOTAL     {rnd.randint(20, 90)},{rnd.randint(10, 99)} EUR"])
+    elif kind == "page":
+        img = _paper_on_table(rnd, [rnd.choice(["Invoice", "Rental contract", "Certificate"])] +
+                              [" ".join("".join(rnd.choice("abcdefghilmnoprstu") for _ in range(rnd.randint(2, 9))) for _ in range(7))
+                               for _ in range(22)], mono=False)
+    elif kind == "label":
+        img = Image.new("RGB", (w, h), tuple(rnd.randint(150, 230) for _ in range(3)))
+        d = ImageDraw.Draw(img)
+        d.rectangle([300, 200, 1300, 1000], fill=tuple(rnd.randint(20, 240) for _ in range(3)))
+        d.text((360, 260), rnd.choice(["Organic Muesli", "Fresh Pasta", "Ultra Detergent"]), fill=(255, 255, 255),
+               font=ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf", 80))
+        d.text((360, 420), "Ingredients: flour, sugar, salt, oil\nNet weight 500 g - best before", fill=(255, 255, 255),
+               font=ImageFont.truetype("C:/Windows/Fonts/arial.ttf", 38))
+        for k in range(60):
+            x = 700 + k * 9
+            d.rectangle([x, 700, x + rnd.choice([2, 4, 6]), 900], fill=(0, 0, 0))
+        img = img.filter(ImageFilter.GaussianBlur(1))
+    elif kind == "pocket":
+        img = Image.fromarray(np.clip(np.random.default_rng(rnd.randint(0, 999)).normal(18, 9, (h, w, 3)), 0, 255).astype("uint8"))
+    elif kind == "floor":
+        img = Image.fromarray((np.asarray(_table(rnd).filter(ImageFilter.GaussianBlur(25)), np.float32) * rnd.uniform(.5, .9)).astype("uint8"))
+    elif kind == "finger":
+        base = np.asarray(_table(rnd), np.float32)
+        yy, xx = np.mgrid[0:h, 0:w]
+        cx, cy = rnd.choice([0, w]), rnd.randint(0, h)
+        base[(((xx - cx) / 900) ** 2 + ((yy - cy) / 1000) ** 2) < 1] = [200, 120, 110]
+        img = Image.fromarray(base.astype("uint8")).filter(ImageFilter.GaussianBlur(40))
+    else:                                                            # a blank wall
+        v = rnd.randint(150, 240)
+        img = Image.fromarray(np.clip(np.full((h, w, 3), v, np.float32) + np.random.default_rng(1).normal(0, 4, (h, w, 3)), 0, 255).astype("uint8"))
+    return camera_photo(path, rnd.randint(0, 999), img)
+
+
+@pytest.fixture(scope="module")
+def image_model():
+    from shottag import tagger
+    assert all(_coco(r).is_file() for r in _COCO), "run tools/fetch_vendor.py to fetch the labelled COCO pictures"
+    return tagger.Tagger()
+
+
+def test_pictures_with_no_value_favour_precision(tmp_path, image_model):
+    """Stated threshold: precision >= 0.95 (a good photo called worthless is the costly error),
+    recall >= 0.60, on 40 throwaway shots made here and 239 real COCO photos worth keeping."""
+    rnd = random.Random(31)
+    truth = {}
+    for kind in ("receipt", "page", "label", "pocket", "floor", "finger", "wall"):
+        for i in range(6 if kind in ("receipt", "page", "label") else 5):
+            truth[str(throwaway(tmp_path / f"{kind}{i}.jpg", kind, rnd))] = "novalue"
+    for r in _COCO:
+        truth[str(_coco(r))] = "keep"
+    found = suggest.no_value([Path(p) for p in truth], image_model)
+    p, r = precision_recall(set(map(str, found)), truth, "novalue")
+    wrong = sorted(Path(x).name for x in found if truth[str(x)] == "keep")
+    print(f"no value: precision {p:.2f}, recall {r:.2f}; good photos flagged: {wrong}")
+    assert p >= 0.95 and r >= 0.60
+    assert all(found[Path(x)] in suggest.REASONS for x in map(str, found))
+
+
+def meme(path, base, rnd, style):
+    img = Image.open(base).convert("RGB")
+    w, h = img.size
+    if style == "impact":
+        d = ImageDraw.Draw(img)
+        f = ImageFont.truetype("C:/Windows/Fonts/impact.ttf", max(28, w // 12))
+        for text, y in ((rnd.choice(["WHEN YOU SEE", "ME ON MONDAY", "NOBODY:", "MY FACE WHEN"]), 10),
+                        (rnd.choice(["THE WEEKEND IS OVER", "COFFEE PLEASE", "IT WORKS ON MY MACHINE"]), h - f.size - 25)):
+            d.text(((w - d.textlength(text, font=f)) / 2, y), text, font=f, fill="white", stroke_width=max(2, f.size // 15),
+                   stroke_fill="black")
+    else:
+        f = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", max(22, w // 22))
+        out = Image.new("RGB", (w, h + f.size * 3), "white")
+        out.paste(img, (0, f.size * 3))
+        ImageDraw.Draw(out).text((20, f.size), rnd.choice(["me trying to sort my photos", "when the train is late again",
+                                                           "how it started vs how it's going"]), font=f, fill="black")
+        img = out
+    img.resize((img.width * 800 // max(img.size), img.height * 800 // max(img.size))).save(path, quality=72)
+    return path
+
+
+def test_memes_are_told_from_other_received_pictures(tmp_path, image_model):
+    """Stated threshold: precision >= 0.90 and recall >= 0.85, on 30 memes made here from COCO
+    photos (two common styles) and 60 COCO photos saved like a chat app saves them."""
+    rnd = random.Random(8)
+    rows = list(_COCO)
+    rnd.shuffle(rows)
+    truth = {}
+    for k, r in enumerate(rows[:30]):
+        truth[str(meme(tmp_path / f"IMG-2024110{k % 9}-WA{k:04d}.jpg", _coco(r), rnd, "impact" if k % 2 else "band"))] = "meme"
+    for k, r in enumerate(rows[30:90]):
+        p = tmp_path / f"IMG-2024111{k % 9}-WA{100 + k:04d}.jpg"
+        Image.open(_coco(r)).convert("RGB").save(p, quality=72)
+        truth[str(p)] = "received"
+    with ExifTool() as et:
+        items = read_items([Path(p) for p in truth], tmp_path, et)
+    assert all(suggest.is_received(i) for i in items)
+    memes = suggest.memes(items, image_model)
+    p, r = precision_recall({str(i.path) for i in memes}, truth, "meme")
+    print(f"memes: precision {p:.2f}, recall {r:.2f}")
+    assert p >= 0.90 and r >= 0.85
+
+
+def test_tabs_with_the_model(tmp_path, image_model):
+    """With the model, the Memes tab holds memes, Received holds the other received pictures,
+    and No value holds throwaway shots; each picture is in one tab at most."""
+    rnd = random.Random(5)
+    m = meme(tmp_path / "IMG-20241101-WA0001.jpg", _coco(_COCO[0]), rnd, "impact")
+    got = tmp_path / "IMG-20241101-WA0002.jpg"
+    Image.open(_coco(_COCO[1])).convert("RGB").save(got, quality=72)
+    rec = throwaway(tmp_path / "2024-11-05 10.00.00.jpg", "receipt", rnd)
+    keep = camera_photo(tmp_path / "2024-11-05 11.00.00.jpg", 3, Image.open(_coco(_COCO[2])).convert("RGB"))
+    with ExifTool() as et:
+        items = read_items([m, got, rec, keep], tmp_path, et)
+    s = suggest.suggest(items, model=image_model)
+    assert [x.path for x in s["memes"]] == [m]
+    assert [x.path for x in s["received"]] == [got]
+    assert [x.path for x in s["novalue"]] == [rec]
+    every = [x.path for rows in s.values() for x in rows]
+    assert len(every) == len(set(every)) and keep not in every

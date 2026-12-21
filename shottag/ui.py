@@ -1206,7 +1206,7 @@ class ReadPage(QWidget):
 
 
 class MainWindow(QMainWindow):
-    READ, JOURNAL, SETTINGS, WELCOME, SORT, SEARCH = 0, 6, 7, 8, 9, 15     # SORT: the first of the six sorting pages
+    READ, JOURNAL, SETTINGS, WELCOME, SORT, SEARCH = 0, 6, 7, 8, 9, 17     # SORT: the first of the eight sorting pages
 
     def __init__(self):
         super().__init__()
@@ -1242,7 +1242,8 @@ class MainWindow(QMainWindow):
         rv.addWidget(self.search_box)
         rv.addSpacing(8)
         self.steps, self.step_checks = [], []
-        for n in range(len(STEPS)):
+        from .sortui import SORT_STEPS
+        for n in range(max(len(STEPS), len(SORT_STEPS))):
             lab = StepLabel()
             lab.setWordWrap(True)
             lab.setObjectName("stepOff")
@@ -1320,8 +1321,8 @@ class MainWindow(QMainWindow):
         self.welcome_page = self._page_welcome()
         self.stack.addWidget(self.welcome_page)
         from . import sortui
-        self.sort_pages = [sortui.SourcePage(self), sortui.AlbumsPage(self), sortui.SuggestionsPage(self, "screenshots"),
-                           sortui.SuggestionsPage(self, "memes"), sortui.SuggestionsPage(self, "quality"),
+        self.sort_pages = [sortui.SourcePage(self), sortui.AlbumsPage(self)] + \
+                          [sortui.SuggestionsPage(self, k) for k in sortui.SUGGESTION_TABS] + [
                            sortui.MovePage(self)]
         for pg in self.sort_pages:
             self.stack.addWidget(pg)
@@ -1371,7 +1372,7 @@ class MainWindow(QMainWindow):
         """Shows page i: 0 to 5 are the metadata steps, 8 to 13 the sorting steps, then Settings
         and the start page. The left pane shows the steps of the workflow you are in."""
         self.stack.setCurrentIndex(i)
-        if 0 <= i < len(STEPS) or self.SORT <= i < self.SORT + 6:
+        if 0 <= i < len(STEPS) or self.SORT <= i < self.SORT + len(self.sort_pages):
             new = "sort" if i >= self.SORT else "metadata"
             if new != self.workflow:
                 self.workflow = new
@@ -1414,10 +1415,10 @@ class MainWindow(QMainWindow):
                 flow = self.sort_flow
                 if n == 0:
                     done = bool(flow and flow.plan)
-                elif n < 5:
+                elif n < len(self.sort_pages) - 1:
                     done = bool(flow and flow.plan) and self.sort_pages[n].done()
                 else:
-                    done = self.sort_pages[5].done_run is not None
+                    done = self.sort_pages[-1].done_run is not None
             elif 1 <= n <= len(self.pages):
                 mine = self.pages[n - 1].mine()
                 done = bool(mine) and not any(p.status == "pending" for p in mine)
@@ -1433,7 +1434,7 @@ class MainWindow(QMainWindow):
 
     def page_titles(self):
         """The steps as the left pane shows them, without their numbers."""
-        return [lab.text().split("  ", 1)[1] for lab in self.steps]
+        return [lab.text().split("  ", 1)[1] for lab in self.steps[:len(self.step_names())]]
 
     # --- language and labels
     def retranslate(self):
@@ -1498,11 +1499,15 @@ class MainWindow(QMainWindow):
                 dlg.setMaximum(total)
                 dlg.setValue(done)
             QApplication.processEvents()
-        flow.read(progress, (lambda: dlg.wasCanceled()) if dlg else (lambda: False))
+        try:
+            model = self.tagger()             # memes and pictures with no value need the local image model
+        except Exception:
+            model = None
+        flow.read(progress, (lambda: dlg.wasCanceled()) if dlg else (lambda: False), model)
         if dlg:
             dlg.close()
         self.sort_flow = flow
-        self.sort_pages[5].done_run = None
+        self.sort_pages[-1].done_run = None
         for pg in self.sort_pages:
             pg.retranslate()
         self.go(self.SORT)
@@ -1538,7 +1543,7 @@ class MainWindow(QMainWindow):
             return None
         ask = confirm_delete or (lambda text: QMessageBox.question(self, tr("Delete"), text) == QMessageBox.Yes)
         done = flow.apply(self.journal(), self.settings["mode"], ask)
-        page = self.sort_pages[5]
+        page = self.sort_pages[-1]
         page.done_run = done
         moved = sum(r["status"] == "moved" for b in done.batches for r in self.journal().moves(b))
         failed = sum(r["status"] == "failed" for b in done.batches for r in self.journal().moves(b))
@@ -1554,7 +1559,7 @@ class MainWindow(QMainWindow):
 
     def improve_sorted(self):
         """On to Improve metadata, with the album folders just filled."""
-        page = self.sort_pages[5]
+        page = self.sort_pages[-1]
         if page.done_run and page.done_run.folders:
             self.load_folder(page.done_run.folders)
 
