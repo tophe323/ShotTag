@@ -1,7 +1,7 @@
 """Fixed rules of the tool. Not user settings."""
 from pathlib import Path
 APP = "ShotTag"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 # ShotTag's mark in each file it writes (XMP-shottag:Done): the analyses the file has been through,
 # each with a number raised when that analysis changes enough to be worth running again on files
