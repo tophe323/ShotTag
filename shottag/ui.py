@@ -1394,12 +1394,12 @@ class MainWindow(QMainWindow):
         return flow
 
     def sorting_pending(self):
-        """Decisions still open: pictures to confirm in the albums you keep, suggestions not decided."""
+        """Decisions still open: pictures to confirm in the albums you keep. Screenshots, memes and
+        quality are suggestions: one you leave undecided stays where it is."""
         flow = self.sort_flow
         if not flow or not flow.plan:
             return 0
-        n = sum(e.include is None for ev in flow.plan.events if getattr(ev, "accepted", True) for e in ev.edge)
-        return n + sum(s.decision is None for rows in flow.suggestions.values() for s in rows)
+        return sum(e.include is None for ev in flow.plan.events if getattr(ev, "accepted", True) for e in ev.edge)
 
     def update_sort_status(self):
         flow = self.sort_flow

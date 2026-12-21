@@ -36,6 +36,8 @@ class Flow:
         """Reads the camera folder and proposes albums. Touches nothing."""
         self.items = scan.scan(self.source, progress, cancelled, et=self.et, tracks=False)
         self.plan = sorting.plan(self.items, self.layout, self.root, self.gz)
+        from . import suggest
+        self.suggestions = suggest.suggest(self.items, progress, cancelled)
         for ev in self.plan.events:
             ev.accepted = True
             for e in ev.edge:

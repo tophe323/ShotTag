@@ -70,3 +70,39 @@ def test_an_album_you_skip_is_not_moved(tmp_path):
         flow.plan.events[0].accepted = False
         flow.apply(journal.Journal(), mode="infile", confirm_delete=lambda text: False)
     assert pictures(tmp_path) == before
+
+
+def test_screenshots_kept_go_to_their_folder_and_received_ones_can_go_to_the_bin(tmp_path, monkeypatch):
+    from PIL import Image
+    from shottag import moves
+    cam, home, trip = camera(tmp_path)
+    shot = cam / "2024-11-06 12.00.00.png"
+    Image.new("RGB", (1080, 2400), (250, 250, 250)).save(shot)
+    got = cam / "IMG-20241105-WA0001.jpg"
+    Image.new("RGB", (800, 800), (200, 30, 30)).save(got, quality=70)
+    root = tmp_path / "Pictures"
+    root.mkdir()
+    shots_folder = tmp_path / "Pictures" / "Screenshots"
+    binned = []
+
+    def fake_bin(paths):
+        binned.extend(paths)
+        for p in paths:
+            Path(p).unlink()
+        return True
+    monkeypatch.setattr(moves, "_recycle", fake_bin)
+    monkeypatch.setattr(moves, "has_recycle_bin", lambda p: True)
+    with ExifTool() as et:
+        flow = sortflow.Flow(cam, root, LAYOUT, et=et)
+        flow.screenshots_folder = shots_folder
+        flow.read()
+        assert [s.path for s in flow.suggestions["screenshots"]] == [shot]
+        assert [s.path for s in flow.suggestions["memes"]] == [got]
+        flow.suggestions["screenshots"][0].decision = "keep"
+        flow.suggestions["memes"][0].decision = "delete"
+        for s in flow.suggestions["quality"]:
+            s.decision = "keep"
+        asked = []
+        flow.apply(journal.Journal(), mode="infile", confirm_delete=lambda text: asked.append(text) or True)
+    assert (shots_folder / shot.name).is_file() and not shot.exists()
+    assert [Path(p).name for p in binned] == [got.name] and asked

@@ -198,6 +198,14 @@ MESSAGES = {
     'Review a person:': 'Een persoon nakijken:',
     'Not this person (X)': 'Niet deze persoon (X)',
     'named': 'benoemd',
+    # --- 0.3 suggestions
+    'A screenshot: no camera, the size of a screen.': 'Een schermafbeelding: geen camera, de grootte van een scherm.',
+    'A screenshot, by its name.': 'Een schermafbeelding, volgens de naam.',
+    'Received or saved from an app: no camera data.': 'Ontvangen of bewaard vanuit een app: geen cameragegevens.',
+    'Blurred.': 'Onscherp.',
+    'Too dark.': 'Te donker.',
+    'Too bright.': 'Te licht.',
+    'A near-duplicate of a better shot taken just before or after.': 'Een bijna-dubbel van een betere opname net ervoor of erna.',
 }
 
 PLURALS = {

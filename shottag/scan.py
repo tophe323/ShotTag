@@ -151,6 +151,11 @@ def apply_meta(item, m):
     w, h = m.get("ImageWidth"), m.get("ImageHeight")
     if isinstance(w, (int, float)) and isinstance(h, (int, float)):
         item.width, item.height = int(w), int(h)
+    elif m.get("ImageSize"):
+        # PNG and others have no File:ImageWidth: ExifTool's ImageSize ("1080 2400" or "1080x2400") has it
+        wh = re.findall(r"\d+", str(m["ImageSize"]))
+        if len(wh) >= 2:
+            item.width, item.height = int(wh[0]), int(wh[1])
     # Keywords add up: a sidecar's keywords join the photo's own, they do not hide them
     for k in _list(m.get("Subject")) + _list(m.get("Keywords")):
         if k not in item.keywords:

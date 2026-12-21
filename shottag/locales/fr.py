@@ -198,6 +198,14 @@ MESSAGES = {
     'Review a person:': 'Revoir une personne :',
     'Not this person (X)': 'Pas cette personne (X)',
     'named': 'nommé',
+    # --- 0.3 suggestions
+    'A screenshot: no camera, the size of a screen.': "Une capture d'écran : pas d'appareil photo, la taille d'un écran.",
+    'A screenshot, by its name.': "Une capture d'écran, d'après son nom.",
+    'Received or saved from an app: no camera data.': "Reçue ou enregistrée depuis une application : aucune donnée d'appareil photo.",
+    'Blurred.': 'Floue.',
+    'Too dark.': 'Trop sombre.',
+    'Too bright.': 'Trop claire.',
+    'A near-duplicate of a better shot taken just before or after.': "Un quasi-doublon d'une meilleure prise faite juste avant ou après.",
 }
 
 PLURALS = {

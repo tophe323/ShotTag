@@ -182,3 +182,11 @@ def test_formats_that_cannot_hold_metadata_are_reported(tmp_path):
     plans = writer.plan([P.Proposal(str(f), P.GPS, [1.0, 2.0], status="accepted")], {}, writer.INFILE)
     assert not plans[0].possible
     assert plans[0].message_args == {"ext": "AVI"}
+
+
+def test_a_png_reads_its_size(tmp_path):
+    """PNG files have no File:ImageWidth: their size comes from ExifTool's ImageSize."""
+    f = make_photo(tmp_path / "a.png", w=64, h=48)
+    with ExifTool() as et:
+        it = scan.read_items([f], tmp_path, et)[0]
+    assert (it.width, it.height) == (64, 48)
