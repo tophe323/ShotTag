@@ -10,7 +10,7 @@ have seen the list and said yes.
 
 ## What it proposes
 
-- **Dates**, from folder names: "2022-05 - Malaga & Barcelona", "Été 2015", "13-20 juillet 2019",
+- **Dates**, from the date and time in the file name (`IMG_20240216_093441.jpg`), then from folder names: "2022-05 - Malaga & Barcelona", "Été 2015", "13-20 juillet 2019",
   "Noël 2010", "Scans 1980s". A file with no date, a camera clock that was never set (2000-01-01)
   or a scan dated the day it was scanned gets a proposal.
 - **Places**, offline first: from a photo taken within the hour in the same folder, from a GoPro's

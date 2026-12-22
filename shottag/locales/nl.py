@@ -53,7 +53,10 @@ MESSAGES = {
     # --- Why a value is proposed
     "The file has no date.": "Het bestand heeft geen datum.",
     "The camera's clock was never set ({old}).": "De klok van het toestel werd nooit ingesteld ({old}).",
-    "The file says {old}, outside the folder's dates.": "Het bestand zegt {old}, buiten de datums van de map.",
+    "Day changes from {old_day} to {new_day}, to fit the folder “{folder}”.": "De dag verandert van {old_day} naar {new_day}, om bij de map “{folder}” te passen.",
+    "No date in the file. Its name gives one.": "Geen datum in het bestand. De naam geeft er een.",
+    "The file says {old_day}. Its name says {new_day}, which fits the folder “{folder}”.":
+        "Het bestand zegt {old_day}. De naam zegt {new_day}, en dat past bij de map “{folder}”.",
     'Recognised from the scenery by {ai}: {place}.': 'Herkend aan het landschap door {ai}: {place}.',
     "From Google Takeout ({file}).": 'Uit Google Takeout ({file}).',
     "Face matches {name} ({score} %).": "Gezicht herkend: {name} ({score} %).",

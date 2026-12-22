@@ -53,7 +53,10 @@ MESSAGES = {
     # --- Why a value is proposed
     "The file has no date.": "Le fichier n'a pas de date.",
     "The camera's clock was never set ({old}).": "L'horloge de l'appareil n'a jamais été réglée ({old}).",
-    "The file says {old}, outside the folder's dates.": "Le fichier indique {old}, hors des dates du dossier.",
+    "Day changes from {old_day} to {new_day}, to fit the folder “{folder}”.": "Le jour passe du {old_day} au {new_day}, pour correspondre au dossier « {folder} ».",
+    "No date in the file. Its name gives one.": "Pas de date dans le fichier. Son nom en donne une.",
+    "The file says {old_day}. Its name says {new_day}, which fits the folder “{folder}”.":
+        "Le fichier indique le {old_day}. Son nom indique le {new_day}, ce qui correspond au dossier « {folder} ».",
     'Recognised from the scenery by {ai}: {place}.': "Reconnu d'après le paysage par {ai} : {place}.",
     "From Google Takeout ({file}).": "D'après Google Takeout ({file}).",
     "Face matches {name} ({score} %).": "Visage reconnu : {name} ({score} %).",

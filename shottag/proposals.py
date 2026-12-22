@@ -2,7 +2,7 @@
 Nothing here writes to a file."""
 import datetime as dt
 from dataclasses import dataclass, field
-from . import config, folderdate
+from . import config, filedate, folderdate
 from .i18n import N_
 from .scan import parse_date
 
@@ -50,7 +50,9 @@ def merged_marks(done, ran):
 WHY = {
     "missing": N_("The file has no date."),
     "camera_default": N_("The camera's clock was never set ({old})."),
-    "outside": N_("The file says {old}, outside the folder's dates."),
+    "outside": N_("Day changes from {old_day} to {new_day}, to fit the folder “{folder}”."),
+    "name": N_("No date in the file. Its name gives one."),
+    "name_outside": N_("The file says {old_day}. Its name says {new_day}, which fits the folder “{folder}”."),
     "folder_place": N_("From the folder name “{text}”: {place}."),
     "folder_places": N_("From the folder name “{text}”: {place}. Also named: {others}."),
     "telemetry": N_("From the camera's own GPS track, copied where other programs read it."),
@@ -107,19 +109,39 @@ def date_problem(fd, item_date):
     return "outside"
 
 
+NAME_REACH = dt.timedelta(days=31)
+
+
+def _near(fd, day, reach):
+    return fd.start - reach <= day <= fd.end + reach
+
+
 def propose_dates(items):
+    """From the date in the file's own name, then from its folders. The folder decides when they
+    are far apart: the name of a scanned print says when it was scanned."""
     out = []
     for it in items:
         fd, _place, where = folderdate.for_path(it.above + it.rel_dirs)
-        if not fd:
-            continue
-        why = date_problem(fd, it.date)
+        named = filedate.parse(it.path.name)
+        cur = parse_date(it.date)
+        if fd:
+            why = date_problem(fd, it.date)
+        else:
+            why = "missing" if named and not cur else None
         if not why:
             continue
-        cur = parse_date(it.date) if why == "outside" else None
-        new = proposed_date(fd, cur)
+        if why == "outside" and named and abs(named[0].date() - cur.date()) <= dt.timedelta(days=1) \
+                and _near(fd, cur.date(), NAME_REACH):
+            continue            # the name confirms the camera's date: a picture from just before or after the event
+        if named and (not fd or _near(fd, named[0].date(), dt.timedelta(days=1))):
+            new = named[0].strftime("%Y:%m:%d %H:%M:%S")
+            why = {"missing": "name", "outside": "name_outside"}.get(why, why)
+        else:
+            new = proposed_date(fd, cur if why == "outside" else None)
+        day = lambda d: (d or "")[:10].replace(":", "-")
         out.append(Proposal(str(it.path), DATE, new, it.date, why,
-                            dict(old=it.date or "", folder=where, text=fd.text), group=it.folder))
+                            dict(old=it.date or "", folder=where, text=fd.text if fd else "",
+                                 old_day=day(it.date), new_day=day(new)), group=it.folder))
     return out
 
 
