@@ -7,11 +7,13 @@ CHOICES = {
     "language": tuple(i18n.LANGUAGES),
     "mode": ("sidecar", "infile"),
     "place_ai": ("gemini", "claude"),
+    "score_ai": ("claude", "gemini", "local"),
 }
 DEFAULTS = {
     "language": "fr",
     "mode": "infile",      # in the photo itself: what other programs read first
     "place_ai": "gemini",
+    "score_ai": "claude",    # photo scores: Haiku scores, Sonnet compares the best (score.py)
     "gemini_model": "gemini-3.5-flash-lite",
     "claude_model": "claude-haiku-5-5",
     "last_folder": "",

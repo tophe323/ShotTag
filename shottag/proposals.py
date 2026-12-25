@@ -12,6 +12,7 @@ PLACE = "place"            # {city, state, country, cc}: the address, as text
 EVENT = "event"            # the album's name (XMP-iptcExt:Event), written when a file joins an album
 TAGS = "tags"              # keywords for what is seen (English keys, written in the interface language)
 KEYWORDS = "keywords"      # never proposed alone: the people's names, added when people are written
+SCORE = "score"            # {score, technique, composition, people, emotion, by, top, top_by} (score.py)
 ROLES = "roles"            # the part a picture plays (shottag:Role): the whole list, in ROLE_NAMES order
 
 # Roles, as written in the file (English), with how they are shown. Cover: one per album.
@@ -62,6 +63,9 @@ WHY = {
     "face": N_("Face matches {name} ({score} %)."),
     "address": N_("Looked up offline from the position in the file."),
     "seen": N_("Seen in the picture, on this computer."),
+    "score": N_("Scored by {by}."),
+    "score_place": N_("Scored by {by}. Place {top} in the album's top, by score."),
+    "score_compared": N_("Scored by {by}. Place {top} in the album's top: {top_by} compared the best photos side by side."),
 }
 
 

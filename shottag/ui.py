@@ -23,6 +23,7 @@ PAGES = [  # title, fields, grouping
     (N_("People"), {P.PEOPLE, P.REGIONS}, "person"),
     (N_("Favourites"), {P.FAVOURITE}, "folder"),
     (N_("Keywords"), {P.TAGS}, "folder"),
+    (N_("Highlights"), {P.SCORE}, "folder"),
 ]
 COLUMNS = [N_("File"), N_("Now"), N_("Proposed"), N_("Why"), N_("State")]
 # What an empty step says, so a blank page is never left unexplained
@@ -39,6 +40,7 @@ EMPTY = {
                      "in Sort my pictures."),
     "Keywords": N_("No keyword proposed yet. Press Find keywords and text: ShotTag looks at each photo on this "
                    "computer."),
+    "Highlights": N_("No score yet. Choose an album above and press Score the photos: its best ones then show here."),
 }
 BATCH_KINDS = [("move", N_("Moved into albums")), ("delete", N_("Sent to the Recycle Bin"))]
 MODES = [("infile", N_("In the file itself")),
@@ -64,6 +66,11 @@ def show_value(field, v):
         return ", ".join(v)
     if field == P.TAGS:
         return ", ".join(tr(t) for t in v)
+    if field == P.SCORE:
+        parts = [(N_("technique"), "technique"), (N_("composition"), "composition"), (N_("people"), "people"),
+                 (N_("emotion"), "emotion")]
+        text = ", ".join(f"{tr(name)} {v[k]}" for name, k in parts if v[k] is not None)
+        return f"{v['score']}/100 ({text})" + (" · " + tr("top {n}").format(n=v["top"]) if v["top"] else "")
     if field == P.PLACE:
         parts = [v.get("city"), v.get("state"), v.get("country")]
         text = ", ".join(x for x in parts if x)
@@ -143,6 +150,8 @@ class ProposalTable(QAbstractTableModel):
                 now = show_value(P.GPS, p.why_args["gps"])      # the position is there, only its name is missing
             return [Path(p.path).name, now, show_value(p.field, p.new), why_text(p), tr(STATUS[p.status])][c]
         if role == Qt.ToolTipRole:
+            if c in (2, 3):
+                return why_text(p)
             return p.path if c == 0 else (result_text(p) if p.result and c == 4 else None)
         if role == theme.PILL_ROLE and c == 4:
             return p.status
@@ -221,7 +230,7 @@ class ReviewPage(QWidget):
         self.empty.setWordWrap(True)
         self.empty.setAlignment(Qt.AlignLeft | Qt.AlignTop)
         self.empty.setStyleSheet("font-size:14px; padding:24px;")
-        lay.addWidget(self.empty, 0)
+        lay.addWidget(self.empty, 1)            # alone on the page it takes the room, so the title stays at the top
         lay.addWidget(split, 1)
         self._split = split
         self.groups.currentRowChanged.connect(self.show_group)
@@ -927,6 +936,13 @@ class SettingsPage(QWidget):
             self.provider.addItem(p["label"], code)
         self.provider.setCurrentIndex(list(ai.PROVIDERS).index(win.settings["place_ai"]))
         rows.append(("provider", self.provider))
+        from . import scoreui
+        self.scorer = QComboBox()
+        self.scorer.setObjectName("scorer")
+        for code in scoreui.ENGINE_NAMES:
+            self.scorer.addItem("", code)
+        self.scorer.setCurrentIndex(list(scoreui.ENGINE_NAMES).index(win.settings["score_ai"]))
+        rows.append(("scorer", self.scorer))
         self.models, self.keys = {}, {}
         for code, p in ai.PROVIDERS.items():
             box = QComboBox()
@@ -965,6 +981,10 @@ class SettingsPage(QWidget):
         self.title.setText(tr("Settings"))
         self.names["language"].setText(tr("Language"))
         self.names["provider"].setText(tr("AI for places"))
+        from . import scoreui
+        self.names["scorer"].setText(tr("Engine for photo scores"))
+        for i, name in enumerate(scoreui.ENGINE_NAMES.values()):
+            self.scorer.setItemText(i, tr(name))
         for code, p in ai.PROVIDERS.items():
             self.names[f"model_{code}"].setText(tr("{ai} model").format(ai=p["label"]))
             self.names[f"key_{code}"].setText(tr("{ai} key").format(ai=p["label"]))
@@ -975,7 +995,8 @@ class SettingsPage(QWidget):
                 box.setItemText(i, tr("{model}: ${inp} in, ${out} out per million tokens").format(
                     model=m, inp=f"{pr['input']:.2f}", out=f"{pr['output']:.2f}"))
         self.note.setText(tr("Prices checked on {date}. Keys are kept in Windows Credential Manager. "
-                             "Before a photo leaves this computer, every face on it is covered.")
+                             "Before a photo leaves this computer to find a place, every face on it is covered. Photos sent "
+                             "to be scored keep their faces visible.")
                           .format(date=ai.PRICES_CHECKED))
         self.save_button.setText(tr("Save"))
         self.library.retranslate()
@@ -985,6 +1006,7 @@ class SettingsPage(QWidget):
         s = self.win.settings
         self.library.save(s)
         s["place_ai"] = self.provider.currentData()
+        s["score_ai"] = self.scorer.currentData()
         for code, box in self.models.items():
             s[f"{code}_model"] = box.currentData()
             keys.set(code, self.keys[code].text())
@@ -1136,7 +1158,7 @@ class DryRunDialog(QDialog):
 
 
 STEPS = (N_("Find photos"), N_("Dates"), N_("Places"), N_("People"), N_("Favourites"), N_("Keywords"),
-         N_("Journal and undo"))
+         N_("Highlights"), N_("Journal and undo"))
 CHOICES = (
     ("sort", N_("Sort my pictures"),
      N_("From your phone's or camera's folder to albums: ShotTag groups the pictures into events, proposes a folder "
@@ -1234,8 +1256,9 @@ class ReadPage(QWidget):
             r = rows.setdefault(str(Path(i.path).parent), [0, 0, 0])
             r[0 if i.kind == "photo" else 1] += 1
         for p in win.proposals:
-            if p.status == "pending" and p.group in rows:
-                rows[p.group][2] += 1
+            folder = str(Path(p.path).parent)
+            if p.status == "pending" and folder in rows:
+                rows[folder][2] += 1
         self.table.setSortingEnabled(False)
         self.table.setRowCount(len(rows))
         for r, (folder, counts) in enumerate(sorted(rows.items())):
@@ -1255,7 +1278,7 @@ class ReadPage(QWidget):
 
 
 class MainWindow(QMainWindow):
-    READ, JOURNAL, SETTINGS, WELCOME, SORT, SEARCH = 0, 6, 7, 8, 9, 17     # SORT: the first of the eight sorting pages
+    READ, HIGHLIGHTS, JOURNAL, SETTINGS, WELCOME, SORT, SEARCH = 0, 6, 7, 8, 9, 10, 18     # SORT: the first of the eight sorting pages
 
     def __init__(self):
         super().__init__()
@@ -1354,8 +1377,10 @@ class MainWindow(QMainWindow):
         self.pages = []
         self._face_model = self._face_index = None
         self._tagger = self._search_index = None
+        from .scoreui import HighlightsPage
         for title, fields, grouping in PAGES:
-            cls = PeoplePage if grouping == "person" else PlacesPage if P.GPS in fields else \
+            cls = HighlightsPage if P.SCORE in fields else \
+                PeoplePage if grouping == "person" else PlacesPage if P.GPS in fields else \
                 KeywordsPage if P.TAGS in fields else ReviewPage
             pg = cls(self, fields, grouping, title)
             self.pages.append(pg)
@@ -1418,8 +1443,8 @@ class MainWindow(QMainWindow):
 
     # --- stages
     def go(self, i):
-        """Shows page i: 0 to 5 are the metadata steps, 8 to 13 the sorting steps, then Settings
-        and the start page. The left pane shows the steps of the workflow you are in."""
+        """Shows page i: the metadata steps, Settings, the start page, the sorting steps, search
+        (the numbers above). The left pane shows the steps of the workflow you are in."""
         self.stack.setCurrentIndex(i)
         if 0 <= i < len(STEPS) or self.SORT <= i < self.SORT + len(self.sort_pages):
             new = "sort" if i >= self.SORT else "metadata"
@@ -1826,7 +1851,8 @@ class MainWindow(QMainWindow):
         return batch
 
     def _address_after_write(self, plans):
-        """A position just written: the file now has one, so its address can be proposed."""
+        """Keeps what was just written in the items. A position just written: the file now has one, so
+        its address can be proposed."""
         from . import places
         by_path = {str(i.path): i for i in self.items}
         fresh = []
@@ -1842,11 +1868,19 @@ class MainWindow(QMainWindow):
                     it.place = dict(new)
                 elif f == P.KEYWORDS:
                     it.keywords = list(new)
+                elif f == P.SCORE:
+                    it.score, it.done = dict(new), list(pl.marks)
         have = {(p.path, p.field) for p in self.proposals}
         new = [p for p in places.propose_address(fresh) if (p.path, p.field) not in have]
         if new:
             self.set_proposals(self.proposals + new)
             self.go(self.stage)
+
+    # --- Highlights
+    def score_photos(self, confirm=None, transport=None, compare=None):
+        """Scores the album chosen on the Highlights page (scoreui.run)."""
+        from . import scoreui
+        return scoreui.run(self, self.pages[self.HIGHLIGHTS - 1], confirm, transport, compare)
 
     # --- AI for places
     def ask_ai(self, confirm=None, transport=None):

@@ -6,7 +6,7 @@ VERSION = "0.4.0"
 # ShotTag's mark in each file it writes (XMP-shottag:Done): the analyses the file has been through,
 # each with a number raised when that analysis changes enough to be worth running again on files
 # an older build already went through. "seen-1" in a file: keywords for what is seen, first kind.
-MARKS = {"dates": 1, "places": 1, "seen": 1}
+MARKS = {"dates": 1, "places": 1, "seen": 1, "score": 1}
 EXIFTOOL_CONFIG = Path(__file__).resolve().parent / "data" / "exiftool.config"
 
 PHOTO_EXT = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".heic", ".heif", ".webp", ".dng", ".cr2", ".cr3",
@@ -43,7 +43,11 @@ READ_TAGS = ["EXIF:DateTimeOriginal", "EXIF:CreateDate", "XMP-exif:DateTimeOrigi
              # ShotTag's own mark: which version wrote the file, which analyses it went through
              "XMP-shottag:Version", "XMP-shottag:Done",
              # the part the picture plays (Cover, Favourite...), marked while reviewing an album
-             "XMP-shottag:Role"]
+             "XMP-shottag:Role",
+             # the photo's score, its four parts, its place in the album's top, and who gave them (score.py)
+             "XMP-shottag:Score", "XMP-shottag:ScoreTechnique", "XMP-shottag:ScoreComposition",
+             "XMP-shottag:ScorePeople", "XMP-shottag:ScoreEmotion", "XMP-shottag:ScoreBy",
+             "XMP-shottag:Top", "XMP-shottag:TopBy"]
 # Formats where ShotTag also writes the old IPTC block (keywords, place text), as Lightroom does
 IPTC_EXT = {".jpg", ".jpeg", ".tif", ".tiff"}
 SCAN_CHUNK = 250

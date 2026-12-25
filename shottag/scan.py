@@ -34,6 +34,7 @@ class Item:
     done: list = field(default_factory=list)    # XMP-shottag:Done: analyses the file went through, "seen-1"
     above: tuple = ()          # the chosen folder's own name: an event folder picked itself still dates its pictures
     roles: list = field(default_factory=list)   # XMP-shottag:Role: Cover, Favourite, Wallpaper...
+    score: dict = None         # XMP-shottag:Score and its parts, as score.py makes them; None when not scored
     ran: set = field(default_factory=set)       # analyses run on it in this session (not read from the file)
     error: str = ""
 
@@ -188,6 +189,11 @@ def apply_meta(item, m):
         item.shottag_version = str(m["Version"])
     if "Role" in m:                     # the sidecar's list, when there is one, wins
         item.roles = [r for r in _list(m.get("Role")) if r]
+    if m.get("Score") not in (None, ""):          # all of it from the same place: the sidecar's wins whole
+        whole = lambda k: int(m[k]) if str(m.get(k, "")).isdigit() else None
+        item.score = dict(score=whole("Score"), technique=whole("ScoreTechnique"), composition=whole("ScoreComposition"),
+                          people=whole("ScorePeople"), emotion=whole("ScoreEmotion"), by=str(m.get("ScoreBy") or ""),
+                          top=whole("Top"), top_by=str(m["TopBy"]) if m.get("TopBy") else None)
     for d in _list(m.get("Done")):
         if str(d) not in item.done:
             item.done = item.done + [str(d)]

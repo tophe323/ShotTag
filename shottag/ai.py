@@ -20,6 +20,7 @@ PROVIDERS = {
     "claude": dict(label="Anthropic Claude", default="claude-haiku-5-5", models={
         "claude-haiku-5-5": dict(input=0.10, output=0.50),
         "claude-sonnet-5-5": dict(input=2.00, output=10.00),
+        "claude-sonnet-5-6": dict(input=2.00, output=10.00),       # checked 2026-12-25
     }),
 }
 SEND_SIDE = 768
@@ -120,13 +121,16 @@ def prepare(path, face_model):
 
 # --- Transports. Each takes (key, model, jpeg bytes) and returns the answer as a dict.
 
-def gemini_call(key, model, jpeg):
+def gemini_json(key, model, jpeg, prompt, schema, max_tokens=None):
+    config = {"responseMimeType": "application/json", "responseJsonSchema": schema,
+              "mediaResolution": "MEDIA_RESOLUTION_MEDIUM"}
+    if max_tokens:
+        config["maxOutputTokens"] = max_tokens
     body = {
         "contents": [{"parts": [
             {"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(jpeg).decode()}},
-            {"text": PROMPT}]}],
-        "generationConfig": {"responseMimeType": "application/json", "responseJsonSchema": SCHEMA,
-                             "mediaResolution": "MEDIA_RESOLUTION_MEDIUM"},
+            {"text": prompt}]}],
+        "generationConfig": config,
     }
     req = urllib.request.Request(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -137,20 +141,32 @@ def gemini_call(key, model, jpeg):
     return json.loads(text)
 
 
-def claude_call(key, model, jpeg):
+def claude_image(jpeg):
+    return {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                        "data": base64.standard_b64encode(jpeg).decode()}}
+
+
+def claude_json(key, model, content, schema, effort, max_tokens, timeout=90):
+    """One question, one JSON answer. No sampling or thinking parameter: Sonnet 5.6 refuses them."""
     import anthropic
-    client = anthropic.Anthropic(api_key=key, max_retries=2, timeout=90)
+    client = anthropic.Anthropic(api_key=key, max_retries=2, timeout=timeout)
     resp = client.messages.create(
-        model=model, max_tokens=2000,
-        output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
-        messages=[{"role": "user", "content": [
-            {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
-                                         "data": base64.standard_b64encode(jpeg).decode()}},
-            {"type": "text", "text": PROMPT}]}])
+        model=model, max_tokens=max_tokens,
+        output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}},
+        messages=[{"role": "user", "content": content}])
     if resp.stop_reason == "refusal":
         raise RuntimeError("the model declined")
-    text = next(b.text for b in resp.content if b.type == "text")
-    return json.loads(text)
+    if resp.stop_reason != "end_turn":
+        raise RuntimeError(f"the answer is not complete ({resp.stop_reason})")
+    return json.loads(next(b.text for b in resp.content if b.type == "text"))
+
+
+def gemini_call(key, model, jpeg):
+    return gemini_json(key, model, jpeg, PROMPT, SCHEMA)
+
+
+def claude_call(key, model, jpeg):
+    return claude_json(key, model, [claude_image(jpeg), {"type": "text", "text": PROMPT}], SCHEMA, "low", 2000)
 
 
 TRANSPORTS = {"gemini": gemini_call, "claude": claude_call}

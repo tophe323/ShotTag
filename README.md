@@ -56,6 +56,20 @@ The mark is never written on its own, and Undo removes it with the rest.
 While you review an album, you can select pictures and mark the part they play, in
 `shottag:Role`: Cover (one per album, proposed by the image model; you can change it), Favourite,
 Wallpaper, Print, Share and Private. The marks are written into the files when the album is made.
+The Highlights step scores an album's photos on four criteria, 0 to 25 each: technique, composition,
+people, and emotion and memory. With nobody in the photo, People is left out and the other three
+are scaled back to 100. The best make the album's top 5 or top 10. You choose the engine in Settings:
+- Claude (default): Haiku scores every photo, then Sonnet compares the best 25 side by side and sets the top;
+- Gemini: it scores every photo, and the top follows the scores;
+- this computer: free, nothing is sent, and a rough measure only.
+
+With Claude or Gemini, photos leave the computer with faces visible, at most 1000 pixels wide and
+without metadata or names. ShotTag first shows how many photos would go and what it should cost.
+Once accepted, the results are written like any other change: `shottag:Score` (0 to 100),
+`shottag:ScoreTechnique`, `ScoreComposition`, `ScorePeople` (absent when nobody is in the photo),
+`ScoreEmotion`, `ScoreBy` (the model), `Top` (the place, 1 to 10) and `TopBy`. Scores from different
+models do not compare, so changing engine scores the album again. The star rating is not touched.
+
 A few keywords for what is seen (cat, sea, food, concert...) can be proposed too, in the interface
 language, found on this computer by the SigLIP model on the graphics card; the text inside pictures
 (a number plate, a sign) is read by Windows' own OCR and kept in ShotTag's search index only, not

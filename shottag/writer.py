@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from . import config, exif, journal as journal_mod, proposals as P, tools
 from .i18n import N_
-from .proposals import DATE, GPS, PEOPLE, FAVOURITE, REGIONS, PLACE, KEYWORDS, EVENT, TAGS, ROLES
+from .proposals import DATE, GPS, PEOPLE, FAVOURITE, REGIONS, PLACE, KEYWORDS, EVENT, TAGS, ROLES, SCORE
 from .scan import kind_of, sidecar_of
 
 SIDECAR, INFILE = "sidecar", "infile"
@@ -120,6 +120,9 @@ def plan(proposals, items, mode):
                 roles = P.check_roles(p.new if isinstance(p.new, list) else [p.new])
                 if roles != P.check_roles(it.roles if it else []):
                     merged[ROLES] = roles
+            elif p.field == SCORE:
+                if p.new != (it.score if it else None):
+                    merged[SCORE] = p.new
             elif p.field == PLACE:
                 if not (it and it.place):         # place text already in the file is never overwritten
                     merged[PLACE] = p.new
@@ -135,13 +138,15 @@ def plan(proposals, items, mode):
         if added:
             merged[KEYWORDS] = kw + added
         if it:
-            fp.marks = P.merged_marks(it.done, it.ran)
+            # "score" is marked only with a score: a rejected one can be asked for again
+            fp.marks = P.merged_marks(it.done, set(it.ran) | ({"score"} if SCORE in merged else set()))
             fp.hierarchical = bool(it.hierarchical)
             fp.iptc_utf8 = not it.iptc or it.iptc_utf8
         old = {DATE: it.date if it else None, GPS: list(it.gps) if it and it.gps else None,
                PEOPLE: it.people if it else [], FAVOURITE: bool(it and it.rating >= config.FAVOURITE_RATING),
                REGIONS: it.regions if it else [], KEYWORDS: it.keywords if it else [], PLACE: None,
-               EVENT: it.event if it else None, ROLES: it.roles if it else []}
+               EVENT: it.event if it else None, ROLES: it.roles if it else [],
+               SCORE: it.score if it else None}
         for f, v in merged.items():
             fp.changes.append((f, old.get(f), v))
         if fp.possible and not fp.changes:
@@ -164,6 +169,10 @@ def _regions_value(regions, width, height):
                   % (r["x"], r["y"], r["w"], r["h"], _esc(r["name"])) for r in regions)
     dims = "AppliedToDimensions={W=%d,H=%d,Unit=pixel}," % (width, height) if width and height else ""
     return "{%sRegionList=[%s]}" % (dims, rl)
+
+
+SCORE_TAGS = (("Score", "score"), ("ScoreTechnique", "technique"), ("ScoreComposition", "composition"),
+              ("ScorePeople", "people"), ("ScoreEmotion", "emotion"), ("ScoreBy", "by"), ("Top", "top"), ("TopBy", "top_by"))
 
 
 def assignments(fp, width=0, height=0):
@@ -210,6 +219,8 @@ def assignments(fp, width=0, height=0):
             a.append(f"-XMP-iptcExt:Event={new}")
         elif f == ROLES:
             a += [f"-XMP-shottag:Role={r}" for r in new] or ["-XMP-shottag:Role="]
+        elif f == SCORE:         # an empty value removes the tag: nobody in the photo, or no longer in the top
+            a += [f"-XMP-shottag:{t}={'' if new[k] is None else new[k]}" for t, k in SCORE_TAGS]
         elif f == PLACE:
             pairs = [("XMP-photoshop:City", "city"), ("XMP-photoshop:State", "state"),
                      ("XMP-photoshop:Country", "country"), ("XMP-iptcCore:CountryCode", "cc")]
@@ -252,6 +263,8 @@ def compare(fp, it):
             probs.append("regions")
         elif f == ROLES and sorted(it.roles) != sorted(new):
             probs.append(f"roles {it.roles} != {new}")
+        elif f == SCORE and it.score != new:
+            probs.append(f"score {it.score} != {new}")
         elif f == EVENT and it.event != new:
             probs.append(f"event {it.event} != {new}")
         elif f == KEYWORDS and any(k not in it.keywords for k in new):
