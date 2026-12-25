@@ -1,0 +1,18 @@
+name: Set up
+description: Python, its packages and the vendor files, each checked against a pinned checksum
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.12.10"
+    - name: Python packages (requirements.lock) and vendor files (tools/vendor.lock.json)
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $PSNativeCommandUseErrorActionPreference = $true
+        python -m venv .venv
+        .venv\Scripts\python.exe -m pip install --quiet --no-cache-dir --only-binary :all: --require-hashes --no-deps -r requirements.lock
+        .venv\Scripts\python.exe -m pip check
+        .venv\Scripts\python.exe tools\fetch_vendor.py
+        Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free

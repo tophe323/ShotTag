@@ -5,6 +5,7 @@ import shutil, socket
 import numpy as np
 import pytest
 from helpers import lfw
+from helpers.gpu import NEED_GPU
 from helpers.media import exiftool_json, exiv2_values, tree_hashes
 from shottag import faces as F, people, scan, writer, journal
 from shottag.exif import ExifTool
@@ -12,7 +13,7 @@ from shottag.exif import ExifTool
 
 @pytest.fixture(scope="module")
 def model():
-    return F.FaceModel(require_gpu=True)
+    return F.FaceModel(require_gpu=NEED_GPU)
 
 
 @pytest.fixture

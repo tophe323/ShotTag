@@ -1,0 +1,80 @@
+# Runs the check on a clean Windows computer, then builds the installer if it passed.
+# Public repository: only a push to the branch below starts it (never a pull request), the token
+# can only read, no secret is used, and every action is pinned to a commit.
+# It publishes nothing: the installer is an artifact of the run, deleted after 5 days.
+name: Check and build
+on:
+  push:
+    branches: [photo-scores]
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: The whole check, in one go
+        shell: pwsh
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          .venv\Scripts\python.exe check.py --on-github
+          exit $LASTEXITCODE
+      - name: Keep the check's output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check-output
+          path: |
+            docs/.last_check.log
+            docs/.last_check.xml
+          include-hidden-files: true
+          retention-days: 14
+  build:
+    needs: check
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Inno Setup 6.7.3
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $f = "$env:RUNNER_TEMP\innosetup.exe"
+          Invoke-WebRequest https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe -OutFile $f
+          if ((Get-FileHash $f).Hash -ne '9C73C3BAE7ED48D44112A0F48E66742C00090BDB5BEF71D9D3C056C66E97B732') { throw 'Inno Setup: wrong checksum' }
+          $p = Start-Process $f "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /DIR=`"$env:LOCALAPPDATA\Programs\Inno Setup 6`"" -Wait -PassThru
+          if ($p.ExitCode) { throw "Inno Setup: $($p.ExitCode)" }
+      - name: Build
+        shell: cmd
+        run: build.bat
+      - name: Install it here and try the installed app
+        shell: pwsh
+        run: tools\try_installer.ps1
+      - name: Keep the lists and results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-details
+          path: out/
+          retention-days: 14
+      - name: The installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ShotTag-0.4.1-installer-for-testing
+          path: |
+            dist/ShotTag-Setup.exe
+            dist/ShotTag-Setup.exe.sha256
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 5

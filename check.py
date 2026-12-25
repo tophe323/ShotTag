@@ -1,21 +1,39 @@
 """The check. Run:  check.bat   (or: python check.py "a note")
 Passes only if every test passes. A skipped test counts as a failure.
-Every full run is appended to docs/check_history.md."""
-import datetime, subprocess, sys, xml.etree.ElementTree as ET
+Every full run is appended to docs/check_history.md.
+
+On GitHub's computers (no NVIDIA card, none of your photos): check.py --on-github. The tests named in
+tests/not_on_github.txt are left out and listed in the result, the model tests run on the processor,
+and everything else is as strict."""
+import datetime, os, subprocess, sys, xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 py = ROOT / ".venv" / "Scripts" / "python.exe"
 log = ROOT / "docs" / "check_history.md"
 xml = ROOT / "docs" / ".last_check.xml"
-label = " ".join(sys.argv[1:]) or "(no note)"
+on_github = "--on-github" in sys.argv
+label = " ".join(a for a in sys.argv[1:] if a != "--on-github") or "(no note)"
+left_out, deselect, env = [], [], dict(os.environ)
+if on_github:
+    env["SHOTTAG_CHECK_ON_CPU"] = "1"
+    names = [r.split(" | ") for r in (ROOT / "tests" / "not_on_github.txt").read_text(encoding="utf-8").splitlines()
+             if r and not r.startswith("#")]
+    seen = subprocess.run([str(py), "-m", "pytest", "tests", "--collect-only", "-q", "-p", "no:cacheprovider"], cwd=ROOT,
+                          capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.splitlines()
+    for name, why in names:
+        hits = [t for t in seen if t == name or name.endswith("[") and t.startswith(name)]
+        if not hits:
+            sys.exit(f"tests/not_on_github.txt names a test that does not exist: {name}")
+        left_out += [(t, why) for t in hits]
+        deselect += ["--deselect", name]
 start = datetime.datetime.now()
 xml.unlink(missing_ok=True)     # never read an earlier run's results
 full_log = ROOT / "docs" / ".last_check.log"     # pytest's whole output: a native crash leaves its stack here
 with open(full_log, "w", encoding="utf-8", errors="replace") as out:
     proc = subprocess.Popen([str(py if py.exists() else sys.executable), "-X", "faulthandler", "-m", "pytest", "tests",
-                             "-q", "--tb=short", "-p", "no:cacheprovider", f"--junitxml={xml}", "-o", "junit_family=xunit2"],
-                            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                             "-q", "--tb=short", "-p", "no:cacheprovider", f"--junitxml={xml}", "-o", "junit_family=xunit2",
+                             "--durations=15", *deselect], env=env, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                             errors="replace")
     for line in proc.stdout:
         sys.stdout.write(line)
@@ -40,5 +58,8 @@ if not log.exists():
                    "|---|---|---|---|---|---|---|---|\n", encoding="utf-8")
 with open(log, "a", encoding="utf-8") as h:
     h.write(line)
-print(f"\nCHECK {'PASSED' if ok else 'FAILED'}: {n - f - e - sk} of {n} passed, {f + e} failed, {sk} skipped")
+print(f"\nCHECK {'PASSED' if ok else 'FAILED'}: {n - f - e - sk} of {n} passed, {f + e} failed, {sk} skipped"
+      + (f", EXCEPT {len(left_out)} tests that did not run here (not a full pass):" if on_github else ""))
+for name, why in left_out:
+    print(f"  not run: {name}: {why}")
 sys.exit(0 if ok else 1)

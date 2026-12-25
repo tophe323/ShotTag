@@ -6,6 +6,7 @@
   never over place text already in the file.
 - Every value reads back through ExifTool and Exiv2; undo gives every file back by hash.
 - The reference file (a Lightroom export with 3 people and a place in Türkiye) reads as it should."""
+import json
 from pathlib import Path
 import pytest
 from helpers.media import make_photo, sha256, image_data_hash, exiftool_json, exiv2, run, EXIFTOOL
@@ -141,19 +142,20 @@ def test_place_text_already_there_is_never_replaced(tmp_path):
 def test_reading_the_lightroom_reference_file():
     assert REFERENCE.exists(), ("Copy the reference Lightroom export reference.jpg into tests/real_samples "
                                 "(git-ignored): this check reads its people and place.")
+    want = json.loads(REFERENCE.with_name("reference.json").read_text(encoding="utf-8"))   # git-ignored too
     before = sha256(REFERENCE)
     with ExifTool() as et:
         it = scan.read_items([REFERENCE], REFERENCE.parent, et)[0]
-    assert sorted(it.people) == ["Clara Modele", "Lina Exemple", "Nora Exemple"]
-    assert sorted(r["name"] for r in it.regions) == ["Clara Modele", "Lina Exemple", "Nora Exemple"]
-    assert sorted(it.keywords) == ["Clara Modele", "Lina Exemple", "Nora Exemple", "Sujets", "Voyages"]
-    assert it.place == dict(city="Datça", state="Muğla", country="Türkiye", cc="TR", location="Exemple")
-    assert abs(it.gps[0] - DATCA[0]) < 1e-6 and abs(it.gps[1] - DATCA[1]) < 1e-6
+    assert sorted(it.people) == want["people"] and len(want["people"]) == 3
+    assert sorted(r["name"] for r in it.regions) == want["people"]
+    assert sorted(it.keywords) == want["keywords"]
+    assert it.place == want["place"]
+    assert abs(it.gps[0] - want["gps"][0]) < 1e-6 and abs(it.gps[1] - want["gps"][1]) < 1e-6
     # the offline lookup agrees with Lightroom's own, and nothing is proposed over it
-    assert geocode.shared().address(*it.gps) == dict(city="Datça", state="Muğla", country="Türkiye", cc="TR")
+    assert geocode.shared().address(*it.gps) == {k: want["place"][k] for k in ("city", "state", "country", "cc")}
     assert places.propose_address([it]) == []
     # the people already named there are not written twice
-    plans = writer.plan([P.Proposal(str(REFERENCE), P.PEOPLE, ["Nora Exemple"], status="accepted")],
+    plans = writer.plan([P.Proposal(str(REFERENCE), P.PEOPLE, want["people"][-1:], status="accepted")],
                         {str(it.path): it}, "infile")
     assert not any(f == P.KEYWORDS for f, _o, _n in plans[0].changes)
     assert sha256(REFERENCE) == before                       # only read

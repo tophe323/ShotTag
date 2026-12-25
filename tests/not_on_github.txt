@@ -1,0 +1,6 @@
+# Tests that cannot run on GitHub's computers, by name, with the reason. Used only by
+# "check.py --on-github"; on your own computer every test runs and a skipped one is a failure.
+tests/test_faces.py::test_runs_on_the_gpu | needs an NVIDIA card
+tests/test_real_samples.py::test_real_samples_supplied | needs your own photos (tests/real_samples is never committed)
+tests/test_real_samples.py::test_real_sample[ | needs your own photos (tests/real_samples is never committed)
+tests/test_keywords_places.py::test_reading_the_lightroom_reference_file | needs your own Lightroom export (never committed)

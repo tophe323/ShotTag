@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 from helpers.media import make_photo, sha256, exiftool_json
+from helpers.gpu import NEED_GPU
 from shottag import config, i18n, index, journal, ocr, proposals as P, scan, tagger, writer
 from shottag.exif import ExifTool
 
@@ -25,7 +26,7 @@ COCO = json.loads((ROOT / "tests" / "data" / "coco_tags.json").read_text(encodin
 @pytest.fixture(scope="module")
 def model():
     t = tagger.Tagger()
-    assert t.gpu, "SigLIP must run on the graphics card"
+    assert t.gpu or not NEED_GPU, "SigLIP must run on the graphics card"
     return t
 
 

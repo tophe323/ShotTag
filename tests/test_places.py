@@ -125,8 +125,9 @@ def test_nothing_is_sent_without_an_approved_estimate(tmp_path):
 
 @pytest.fixture(scope="module")
 def face_model():
+    from helpers.gpu import NEED_GPU
     from shottag.faces import FaceModel
-    return FaceModel(require_gpu=True)
+    return FaceModel(require_gpu=NEED_GPU)
 
 
 def test_faces_and_metadata_never_leave(tmp_path, face_model):

@@ -36,3 +36,12 @@ reader, a GoPro GPMF writer, and Exiv2 (pyexiv2) as the second metadata reader.
 
 The live Gemini and Claude calls need your API keys and cost money, so the check tests everything
 up to the network (estimate, approval, the exact image sent, network blocked) but not a real answer.
+
+## On GitHub
+
+A push to the branch named in `.github/workflows/build.yml` runs the check on a clean Windows computer
+(`check.py --on-github`), and builds the installer only if it passed. That computer has no NVIDIA card and
+none of your photos: the tests listed in `tests/not_on_github.txt` do not run there and are named in the
+result, and the model tests run on the processor. It is never a full pass; `check.bat` on your own
+computer is. `tests/real_samples/reference.json` (never committed) holds what the Lightroom reference
+photo should read as: `people`, `keywords`, `place` and `gps`.
