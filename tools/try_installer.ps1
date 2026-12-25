@@ -15,7 +15,7 @@ $app = "$env:LOCALAPPDATA\Programs\ShotTag"
 function Get-List($root) {
     Get-ChildItem $root -Recurse -File | Where-Object Name -notlike 'unins*' | ForEach-Object {
         [pscustomobject]@{ path = $_.FullName.Substring((Resolve-Path $root).Path.Length + 1); size = $_.Length
-                           sha256 = (Get-FileHash $_.FullName).Hash } } | Sort-Object path
+                           sha256 = (Get-FileHash $_.FullName).Hash; version = $_.VersionInfo.FileVersion } } | Sort-Object path
 }
 $built = Get-List dist\ShotTag
 $installed = Get-List $app
@@ -29,11 +29,18 @@ $p = Start-Process "$app\ShotTag.exe" "--selftest `"$json`"" -Wait -PassThru
 Get-Content $json -Encoding utf8
 if ($p.ExitCode) { throw "Self-test failed: $($p.ExitCode)" }
 
-# A normal start: its window opens and it is still running 20 seconds later
-$p = Start-Process "$app\ShotTag.exe" -PassThru
-Start-Sleep 20
-$p.Refresh()
-if ($p.HasExited) { throw "ShotTag closed by itself: $($p.ExitCode)" }
-"Normal start: running after 20 s, window title '$($p.MainWindowTitle)'" | Tee-Object out\start.txt
-if ($p.MainWindowTitle -notlike '*ShotTag*') { throw 'No ShotTag window' }
-Stop-Process $p
+# Two normal starts. The first ever asks where to keep ShotTag's data; once that is known, the main window opens.
+function Test-Start($title) {
+    $p = Start-Process "$app\ShotTag.exe" -PassThru
+    Start-Sleep 20
+    $p.Refresh()
+    if ($p.HasExited) { throw "ShotTag closed by itself: $($p.ExitCode)" }
+    "Start: running after 20 s, window title '$($p.MainWindowTitle)'" | Tee-Object out\start.txt -Append
+    if ($p.MainWindowTitle -notlike $title) { throw "Expected the window '$title'" }
+    Stop-Process $p
+    Wait-Process $p.Id -ErrorAction SilentlyContinue
+}
+Test-Start 'Data folder'
+$env:SHOTTAG_DATA = "$env:RUNNER_TEMP\shottag-data"
+New-Item -ItemType Directory -Force $env:SHOTTAG_DATA | Out-Null
+Test-Start 'ShotTag 0.4.1'
