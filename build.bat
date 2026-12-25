@@ -18,5 +18,10 @@ cd /d "%~dp0"
   --exclude-module PySide6.QtWebEngineCore --exclude-module PySide6.QtQml --exclude-module PySide6.QtQuick ^
   --exclude-module PySide6.Qt3DCore --exclude-module PySide6.QtMultimedia --exclude-module pytest ^
   app.py || exit /b 1
+rem PyInstaller takes Microsoft's C++ runtime from wherever this computer has one, sometimes older than what ONNX
+rem Runtime was built with. Always use the one PySide6 brings: the same on every computer.
+for %%f in (msvcp140.dll vcruntime140.dll vcruntime140_1.dll) do (
+  copy /y ".venv\Lib\site-packages\PySide6\%%f" "dist\ShotTag\_internal\%%f" >nul || exit /b 1
+)
 "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" /Q installer\shottag.iss || exit /b 1
 echo Built dist\ShotTag-Setup.exe

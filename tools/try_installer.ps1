@@ -23,6 +23,12 @@ $built | Export-Csv out\files.csv -NoTypeInformation
 if (Compare-Object $built $installed -Property path, size, sha256) { throw 'Installed files differ from the built ones' }
 "$($installed.Count) files installed, identical to the build"
 
+# ONNX Runtime 1.32 was built with Visual C++ 14.44: an older runtime beside it can crash
+foreach ($f in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+    $v = (Get-Item "$app\_internal\$f").VersionInfo
+    if ([version]"$($v.FileMajorPart).$($v.FileMinorPart)" -lt [version]'14.44') { throw "$f is too old: $($v.FileVersion)" }
+}
+
 # The bundled parts answer
 $json = "$PWD\out\selftest.json"
 $p = Start-Process "$app\ShotTag.exe" "--selftest `"$json`"" -Wait -PassThru
