@@ -1,5 +1,5 @@
-"""The desktop interface. Choose a folder, read it, review proposals page by page (dates,
-places, people, favourites), write what you accepted after a dry run, undo from the journal.
+"""The desktop interface. Choose a folder, read it, review proposals page by page (photos, dates,
+places, people), write what you accepted after a dry run, undo from the journal.
 
 Built for many proposals: the left list groups them by folder (or by person), and one key
 accepts or rejects a whole group."""
@@ -11,9 +11,10 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
                                QFileDialog, QListWidget, QListWidgetItem, QTableView, QAbstractItemView,
                                QHeaderView, QComboBox, QMessageBox, QDialog, QDialogButtonBox, QSplitter,
                                QProgressDialog, QTableWidget, QTableWidgetItem, QFrame, QStackedWidget, QCheckBox,
-                               QGridLayout)
+                               QGridLayout, QScrollArea)
 from . import config, exif, i18n, journal as journal_mod, proposals as P, scan, settings, theme, writer
 from .i18n import tr, ntr, N_
+from .widgets import Flow, NavGroup, NavItem, Segments
 
 STATUS = {"pending": N_("To review"), "accepted": N_("Accepted"), "rejected": N_("Rejected"),
           "written": N_("Written"), "failed": N_("Failed")}
@@ -21,9 +22,7 @@ PAGES = [  # title, fields, grouping
     (N_("Dates"), {P.DATE}, "folder"),
     (N_("Places"), {P.GPS, P.PLACE}, "folder"),
     (N_("People"), {P.PEOPLE, P.REGIONS}, "person"),
-    (N_("Favourites"), {P.FAVOURITE}, "folder"),
-    (N_("Keywords"), {P.TAGS}, "folder"),
-    (N_("Highlights"), {P.SCORE}, "folder"),
+    (N_("Photos"), {P.WORDS, P.SCORE, P.ROLES, P.FAVOURITE}, "photo"),      # photosui.PhotosPage
 ]
 COLUMNS = [N_("File"), N_("Now"), N_("Proposed"), N_("Why"), N_("State")]
 # What an empty step says, so a blank page is never left unexplained
@@ -35,12 +34,6 @@ EMPTY = {
                  "to the AI with the button above."),
     "People": N_("No one to propose yet. Find the faces with the button above, then name a few: ShotTag proposes those people in "
                  "your other photos."),
-    "Favourites": N_("No favourite to propose. ShotTag finds favourites only in a Google Takeout export (the .json "
-                     "files Google puts beside each photo). You can also mark favourites while reviewing an album "
-                     "in Sort my pictures."),
-    "Keywords": N_("No keyword proposed yet. Press Find keywords and text: ShotTag looks at each photo on this "
-                   "computer."),
-    "Highlights": N_("No score yet. Choose an album above and press Score the photos: its best ones then show here."),
 }
 BATCH_KINDS = [("move", N_("Moved into albums")), ("delete", N_("Sent to the Recycle Bin"))]
 MODES = [("infile", N_("In the file itself")),
@@ -62,8 +55,10 @@ def show_value(field, v):
     if field == P.REGIONS:
         rs = v if isinstance(v, list) else [v]
         return ", ".join(r["name"] for r in rs)
-    if field == P.KEYWORDS:
+    if field in (P.KEYWORDS, P.WORDS):
         return ", ".join(v)
+    if field == P.ROLES:
+        return ", ".join(tr(P.ROLE_NAMES[r]) for r in v)
     if field == P.TAGS:
         return ", ".join(tr(t) for t in v)
     if field == P.SCORE:
@@ -188,26 +183,24 @@ class ReviewPage(QWidget):
         self.hint.setObjectName("hint")
         self.hint.setWordWrap(True)
         self.buttons = {}
-        row = QHBoxLayout()
+        self.button_row = Flow()               # on two lines when the window is narrow
         for key, text, fn in (("accept", N_("Accept (A)"), self.accept_selected),
                               ("reject", N_("Reject (R)"), self.reject_selected),
                               ("accept_group", N_("Accept the whole group (Shift+A)"), self.accept_group),
                               ("reject_group", N_("Reject the whole group (Shift+R)"), self.reject_group),
                               ("next", N_("Next group (N)"), self.next_group)):
             b = QPushButton()
-            # "next" is ClipShrink's name for its dark step button: the group button keeps the plain look
-            b.setObjectName("primary" if key == "accept_group" else f"{key}_button")
+            b.setObjectName(f"{key}_button")
             b.clicked.connect(fn)
             b._text = text
             self.buttons[key] = b
-            row.addWidget(b)
-        row.addStretch()
+        self.button_row.set_parts(list(self.buttons.values()))
         right = QWidget()
         rl = QVBoxLayout(right)
         rl.setContentsMargins(0, 0, 0, 0)
         rl.setSpacing(10)
         rl.addWidget(self.table, 3)
-        rl.addLayout(row)
+        rl.addWidget(self.button_row)
         rl.addWidget(self.preview, 2)
         split = QSplitter()
         split.setChildrenCollapsible(False)
@@ -229,7 +222,6 @@ class ReviewPage(QWidget):
         self.empty.setObjectName("empty_step")
         self.empty.setWordWrap(True)
         self.empty.setAlignment(Qt.AlignLeft | Qt.AlignTop)
-        self.empty.setStyleSheet("font-size:14px; padding:24px;")
         lay.addWidget(self.empty, 1)            # alone on the page it takes the room, so the title stays at the top
         lay.addWidget(split, 1)
         self._split = split
@@ -246,6 +238,7 @@ class ReviewPage(QWidget):
     def retranslate(self):
         for b in self.buttons.values():
             b.setText(tr(b._text))
+        self.button_row.arrange()
         self.title.setText(tr(self._title))
         self.hint.setText(tr("Choose a group on the left. A accepts, R rejects, Shift+A accepts the whole group, "
                              "N goes to the next group. Nothing is written until you press Write."))
@@ -375,7 +368,7 @@ class ReviewPage(QWidget):
                 pad = 0.25                  # a little room around the face, so it is seen whole
                 bw, bh = u["w"] * w * (1 + pad), u["h"] * h * (1 + pad)
                 painter = QPainter(img)
-                painter.setPen(QPen(QColor(220, 30, 30), 3))
+                painter.setPen(QPen(QColor(theme.c("danger")), 3))
                 painter.drawRect(int(u["x"] * w - bw / 2), int(u["y"] * h - bh / 2), int(bw), int(bh))
                 painter.end()
         self.preview.setPixmap(QPixmap.fromImage(img))
@@ -580,32 +573,6 @@ class PlacesPage(ReviewPage):
                 ai=ai.PROVIDERS[self.win.settings["place_ai"]]["label"]))
 
 
-class KeywordsPage(ReviewPage):
-    """Keywords for what is seen in each picture, found on this computer (SigLIP on the graphics
-    card); the text inside pictures is read too, for search only."""
-
-    def __init__(self, win, fields, grouping, title=""):
-        super().__init__(win, fields, grouping, title)
-        self.find_button = QPushButton()
-        self.find_button.setObjectName("primary")
-        self.find_button.clicked.connect(lambda: self.win.find_keywords())
-        self.device = QLabel()
-        self.device.setObjectName("hint")
-        bar = QHBoxLayout()
-        bar.addWidget(self.find_button)
-        bar.addWidget(self.device, 1)
-        self.layout().insertLayout(2, bar)
-        self.retranslate()
-
-    def retranslate(self):
-        super().retranslate()
-        if hasattr(self, "find_button"):
-            self.find_button.setText(tr("Find keywords and text"))
-            t = getattr(self.win, "_tagger", None)
-            self.device.setText("" if t is None else tr("Read on the graphics card, on this computer only.") if t.gpu
-                                else tr("No usable NVIDIA graphics card was found, so pictures are read on the processor, much more slowly."))
-
-
 class SearchPage(QWidget):
     """Search results: pictures whose text, keywords, people, place or album match, then the ones
     that look like the words you typed."""
@@ -623,6 +590,10 @@ class SearchPage(QWidget):
         self.hint.setWordWrap(True)
         lay.addWidget(self.title)
         lay.addWidget(self.hint)
+        self.read_button = QPushButton()
+        self.read_button.setObjectName("read_for_search")
+        self.read_button.clicked.connect(lambda: self.win.read_for_search())
+        lay.addWidget(self.read_button, 0, Qt.AlignLeft)
         self.results = QListWidget()
         self.results.setObjectName("search_results")
         self.results.setViewMode(QListWidget.IconMode)
@@ -635,6 +606,9 @@ class SearchPage(QWidget):
 
     def retranslate(self):
         self.title.setText(tr("Search"))
+        self.read_button.setText(tr("Read the pictures of this folder for the search"))
+        self.read_button.setToolTip(tr("What is on each picture and the text inside it, read on this computer only."))
+        self.read_button.setEnabled(any(i.kind == "photo" for i in self.win.items))
         if self.query:
             n = self.results.count()
             self.hint.setText(ntr("{n} picture for “{q}”. Double-click one to see it in its folder.",
@@ -669,7 +643,7 @@ class SearchPage(QWidget):
 
 
 def card_grid():
-    """A white card with a two-column grid inside, as on ClipShrink's settings page."""
+    """A white card with a two-column grid inside."""
     card = QFrame()
     card.setObjectName("card")
     grid = QGridLayout(card)
@@ -683,7 +657,6 @@ def card_grid():
 def field_name():
     lab = QLabel()
     lab.setObjectName("fieldName")
-    lab.setStyleSheet("font-weight:600;")
     return lab
 
 
@@ -696,7 +669,7 @@ class DataFolderDialog(QDialog):
         from PySide6.QtWidgets import QLineEdit
         from . import tools
         self.setObjectName("page")
-        self.setStyleSheet(theme.STYLE)
+        self.setStyleSheet(theme.stylesheet())
         self.setWindowTitle(tr("Data folder"))
         lay = QVBoxLayout(self)
         lay.setContentsMargins(24, 20, 24, 20)
@@ -720,7 +693,7 @@ class DataFolderDialog(QDialog):
         lay.addLayout(row)
         self.warning = QLabel()
         self.warning.setWordWrap(True)
-        self.warning.setStyleSheet("color:#b42318;")
+        self.warning.setObjectName("warning")
         lay.addWidget(self.warning)
         self.accept_cloud = QCheckBox()
         self.accept_cloud.toggled.connect(self.check)
@@ -899,11 +872,11 @@ class LibraryCard(QFrame):
 class SettingsPage(QWidget):
     """Language, the library (pictures root, album folder pattern, screenshots and memes folders,
     data folder), then the AI for places: which one, which model, the keys (kept in Windows
-    Credential Manager). The language changes at once; the rest when Save is pressed."""
+    Credential Manager). The look and the language change at once; the rest when Save is pressed."""
 
     def __init__(self, win):
         super().__init__()
-        from PySide6.QtWidgets import QLineEdit, QScrollArea
+        from PySide6.QtWidgets import QLineEdit
         from . import ai, keys
         self.win = win
         outer = QVBoxLayout(self)
@@ -920,6 +893,14 @@ class SettingsPage(QWidget):
         self.title = QLabel()
         self.title.setObjectName("title")
         lay.addWidget(self.title)
+        look_card, look_grid = card_grid()
+        self.look_name = field_name()
+        self.look = Segments(theme.MODES, win.settings["theme"])
+        self.look.setObjectName("segments")
+        self.look.changed.connect(win.set_theme)
+        look_grid.addWidget(self.look_name, 0, 0)
+        look_grid.addWidget(self.look, 0, 1)
+        lay.addWidget(look_card)
         self.library = LibraryCard(win)
         lay.addWidget(self.library)
         card, grid = card_grid()
@@ -936,12 +917,12 @@ class SettingsPage(QWidget):
             self.provider.addItem(p["label"], code)
         self.provider.setCurrentIndex(list(ai.PROVIDERS).index(win.settings["place_ai"]))
         rows.append(("provider", self.provider))
-        from . import scoreui
+        from . import photosui
         self.scorer = QComboBox()
         self.scorer.setObjectName("scorer")
-        for code in scoreui.ENGINE_NAMES:
+        for code in photosui.ENGINE_NAMES:
             self.scorer.addItem("", code)
-        self.scorer.setCurrentIndex(list(scoreui.ENGINE_NAMES).index(win.settings["score_ai"]))
+        self.scorer.setCurrentIndex(list(photosui.ENGINE_NAMES).index(win.settings["score_ai"]))
         rows.append(("scorer", self.scorer))
         self.models, self.keys = {}, {}
         for code, p in ai.PROVIDERS.items():
@@ -981,9 +962,12 @@ class SettingsPage(QWidget):
         self.title.setText(tr("Settings"))
         self.names["language"].setText(tr("Language"))
         self.names["provider"].setText(tr("AI for places"))
-        from . import scoreui
-        self.names["scorer"].setText(tr("Engine for photo scores"))
-        for i, name in enumerate(scoreui.ENGINE_NAMES.values()):
+        from . import photosui
+        self.look_name.setText(tr("Appearance"))
+        self.look.set_texts([tr("Auto"), tr("Light"), tr("Dark")])
+        self.look.setToolTip(tr("Auto follows Windows."))
+        self.names["scorer"].setText(tr("AI for keywords and scores"))
+        for i, name in enumerate(photosui.ENGINE_NAMES.values()):
             self.scorer.setItemText(i, tr(name))
         for code, p in ai.PROVIDERS.items():
             self.names[f"model_{code}"].setText(tr("{ai} model").format(ai=p["label"]))
@@ -996,7 +980,7 @@ class SettingsPage(QWidget):
                     model=m, inp=f"{pr['input']:.2f}", out=f"{pr['output']:.2f}"))
         self.note.setText(tr("Prices checked on {date}. Keys are kept in Windows Credential Manager. "
                              "Before a photo leaves this computer to find a place, every face on it is covered. Photos sent "
-                             "to be scored keep their faces visible.")
+                             "for keywords and a score keep their faces visible.")
                           .format(date=ai.PRICES_CHECKED))
         self.save_button.setText(tr("Save"))
         self.library.retranslate()
@@ -1039,6 +1023,8 @@ class JournalPage(QWidget):
         self.mode_name = field_name()
         self.mode_box = QComboBox()
         self.mode_box.setObjectName("mode")
+        self.mode_box.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.mode_box.setMinimumContentsLength(20)         # a long text must not widen the window
         self.mode_box.currentIndexChanged.connect(win.mode_changed)
         grid.addWidget(self.mode_name, 0, 0)
         grid.addWidget(self.mode_box, 0, 1)
@@ -1157,34 +1143,34 @@ class DryRunDialog(QDialog):
         self.resize(900, 560)
 
 
-STEPS = (N_("Find photos"), N_("Dates"), N_("Places"), N_("People"), N_("Favourites"), N_("Keywords"),
-         N_("Highlights"), N_("Journal and undo"))
+STEPS = (N_("Find photos"), N_("Dates"), N_("Places"), N_("People"), N_("Photos"), N_("Journal and undo"))
 CHOICES = (
     ("sort", N_("Sort my pictures"),
      N_("From your phone's or camera's folder to albums: ShotTag groups the pictures into events, proposes a folder "
         "for each following your pattern, and sets screenshots, memes and poor pictures aside.")),
     ("metadata", N_("Improve metadata"),
-     N_("Dates, places, people and favourites written into the files of a folder you choose, after you check "
-        "every proposal.")),
+     N_("Keywords, scores, favourites, dates, places and people, written into the files of a folder you choose after "
+        "you check them.")),
 )
 
 
 class ChoiceCard(QFrame):
-    """A big choice on the start page: a white card with a title and a line of text, clickable."""
+    """A big choice on the start page: a card with a title and a line of text, clickable."""
     clicked = Signal()
 
     def __init__(self):
         super().__init__()
         self.setObjectName("choice")
         self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.TabFocus)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(22, 16, 22, 16)
         lay.setSpacing(4)
         self.head = QLabel()
-        self.head.setStyleSheet("font-size:14pt; font-weight:600; background:transparent; border:none;")
+        self.head.setObjectName("choiceTitle")
         self.text = QLabel()
         self.text.setWordWrap(True)
-        self.text.setStyleSheet("font-size:11pt; background:transparent; border:none; color:#3e4c59;")
+        self.text.setObjectName("choiceText")
         lay.addWidget(self.head)
         lay.addWidget(self.text)
 
@@ -1193,15 +1179,11 @@ class ChoiceCard(QFrame):
             self.clicked.emit()
         super().mouseReleaseEvent(ev)
 
-
-class StepLabel(QLabel):
-    """A step in the left pane, as in ClipShrink. Here every step can be opened at any time."""
-    clicked = Signal()
-
-    def mouseReleaseEvent(self, ev):
-        if ev.button() == Qt.LeftButton and self.rect().contains(ev.position().toPoint()):
+    def keyPressEvent(self, ev):
+        if ev.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
             self.clicked.emit()
-        super().mouseReleaseEvent(ev)
+        else:
+            super().keyPressEvent(ev)
 
 
 class ReadPage(QWidget):
@@ -1241,7 +1223,8 @@ class ReadPage(QWidget):
     def retranslate(self):
         self.title.setText(tr("Find your photos and videos"))
         self.hint.setText(tr("Pick a folder. ShotTag reads it and every folder inside it, photos first, and proposes "
-                             "dates, places, people and favourites. Nothing is changed yet."))
+                             "dates, places and people. The Photos page adds keywords, scores and marks. Nothing is "
+                             "changed yet."))
         self.choose_button.setText(tr("Choose folder…"))
         self.folder_label.setText(str(self.win.root) if self.win.root else tr("No folder chosen"))
         self.table.setHorizontalHeaderLabels([tr("Folder"), tr("Photos"), tr("Videos"), tr("To review")])
@@ -1278,7 +1261,8 @@ class ReadPage(QWidget):
 
 
 class MainWindow(QMainWindow):
-    READ, HIGHLIGHTS, JOURNAL, SETTINGS, WELCOME, SORT, SEARCH = 0, 6, 7, 8, 9, 10, 18     # SORT: the first of the eight sorting pages
+    READ, PHOTOS, JOURNAL, SETTINGS, WELCOME, SORT, SEARCH = 0, 4, 5, 6, 7, 8, 16     # SORT: the first of the eight sorting pages
+    ORDER = (READ, PHOTOS, 1, 2, 3, JOURNAL)                                          # the pages as the menu lists them
 
     def __init__(self):
         super().__init__()
@@ -1291,7 +1275,10 @@ class MainWindow(QMainWindow):
         self.stage = 0
         self.workflow = "metadata"
         self.sort_flow = None
-        self.setStyleSheet(theme.STYLE)
+        app = QApplication.instance()
+        theme.apply_theme(app, self.settings["theme"])
+        app.styleHints().colorSchemeChanged.connect(self.follow_windows)
+        self.setStyleSheet(theme.stylesheet())
 
         root = QWidget()
         lay = QHBoxLayout(root)
@@ -1299,49 +1286,48 @@ class MainWindow(QMainWindow):
         lay.setSpacing(0)
         rail = QFrame()
         rail.setObjectName("rail")
-        rail.setFixedWidth(210)
-        rv = QVBoxLayout(rail)
-        rv.setContentsMargins(12, 18, 12, 12)
-        name = QLabel(config.APP)
-        name.setStyleSheet(theme.RAIL_NAME)
-        rv.addWidget(name)
+        rail.setFixedWidth(260)
+        outer = QVBoxLayout(rail)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()                 # a low window can still reach every page
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        inner = QWidget()
+        inner.setObjectName("railInner")
+        scroll.setWidget(inner)
+        outer.addWidget(scroll)
+        rv = QVBoxLayout(inner)
+        rv.setContentsMargins(12, 14, 12, 12)
+        rv.setSpacing(1)
+        self.brand = QPushButton(f"ORB > {config.APP}")
+        self.brand.setObjectName("brand")
+        self.brand.setCursor(Qt.PointingHandCursor)
+        self.brand.setFocusPolicy(Qt.TabFocus)
+        self.brand.clicked.connect(lambda: self.go(self.WELCOME))
+        rv.addWidget(self.brand)
         from PySide6.QtWidgets import QLineEdit
         self.search_box = QLineEdit()
         self.search_box.setObjectName("search_box")
-        self.search_box.setStyleSheet("QLineEdit { background:#2c3a48; color:white; border:1px solid #52606d; "
-                                      "border-radius:8px; padding:6px 8px; }")
         self.search_box.returnPressed.connect(lambda: self.run_search(self.search_box.text()))
+        rv.addSpacing(6)
         rv.addWidget(self.search_box)
-        rv.addSpacing(8)
-        self.steps, self.step_checks = [], []
         from .sortui import SORT_STEPS
-        for n in range(max(len(STEPS), len(SORT_STEPS))):
-            lab = StepLabel()
-            lab.setWordWrap(True)
-            lab.setObjectName("stepOff")
-            lab.setCursor(Qt.PointingHandCursor)
-            lab.clicked.connect(lambda n=n: self.go(self.base() + n))
-            row = QHBoxLayout()
-            row.setSpacing(2)
-            row.addWidget(lab, 1)
-            check = QLabel("✓")
-            check.setObjectName("stepCheck")
-            check.setFixedWidth(16)
-            check.hide()
-            row.addWidget(check)
-            rv.addLayout(row)
-            self.steps.append(lab)
-            self.step_checks.append(check)
+        self.nav = []
+
+        def item(icon, index, sub=False):
+            n = NavItem(icon, index, sub)
+            n.clicked.connect(lambda: self.go(index))
+            self.nav.append(n)
+            return n
+        self.nav_groups = [
+            NavGroup([item("folder", self.READ), item("photo", self.PHOTOS)]),
+            NavGroup([item("date", 1), item("place", 2), item("people", 3)]),
+            NavGroup([item("album", self.SORT)] + [item(None, self.SORT + n, True) for n in range(1, len(SORT_STEPS))] +
+                     [item("journal", self.JOURNAL)])]
+        for g in self.nav_groups:
+            rv.addWidget(g)
         rv.addStretch(1)
-        self.start_button = QPushButton()
-        self.start_button.setObjectName("start")
-        self.start_button.setStyleSheet(theme.RAIL_BUTTON)
-        self.start_button.clicked.connect(lambda: self.go(self.WELCOME))
-        rv.addWidget(self.start_button)
-        self.settings_button = QPushButton()
-        self.settings_button.setObjectName("settings")
-        self.settings_button.setStyleSheet(theme.RAIL_BUTTON)
-        self.settings_button.clicked.connect(lambda: self.go(self.SETTINGS))
+        self.settings_button = item("settings", self.SETTINGS)
         rv.addWidget(self.settings_button)
         lay.addWidget(rail)
 
@@ -1352,9 +1338,10 @@ class MainWindow(QMainWindow):
         rl.setSpacing(10)
         self.stack = QStackedWidget()
         rl.addWidget(self.stack, 1)
-        self.footer = QWidget()
+        self.footer = QFrame()
+        self.footer.setObjectName("footer")
         bottom = QHBoxLayout(self.footer)
-        bottom.setContentsMargins(0, 0, 0, 0)
+        bottom.setContentsMargins(0, 10, 0, 0)
         self.status = QLabel()
         self.status.setObjectName("hint")
         self.write_button = QPushButton()
@@ -1363,10 +1350,14 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+S"), self, self.write_accepted)
         self.next_button = QPushButton()
         self.next_button.setObjectName("next")
-        self.next_button.clicked.connect(lambda: self.go(self.base() + self.stage + 1))
+        self.next_button.clicked.connect(lambda: self.go(self.after()))
+        self.approve_all_button = QPushButton()
+        self.approve_all_button.setObjectName("approve_all")
+        self.approve_all_button.clicked.connect(lambda: self.pages[self.PHOTOS - 1].approve_all())
         bottom.addWidget(self.status, 1)
-        bottom.addWidget(self.write_button)
         bottom.addWidget(self.next_button)
+        bottom.addWidget(self.approve_all_button)
+        bottom.addWidget(self.write_button)
         rl.addWidget(self.footer)
         lay.addWidget(right, 1)
         self.setCentralWidget(root)
@@ -1377,11 +1368,10 @@ class MainWindow(QMainWindow):
         self.pages = []
         self._face_model = self._face_index = None
         self._tagger = self._search_index = None
-        from .scoreui import HighlightsPage
+        from .photosui import PhotosPage
         for title, fields, grouping in PAGES:
-            cls = HighlightsPage if P.SCORE in fields else \
-                PeoplePage if grouping == "person" else PlacesPage if P.GPS in fields else \
-                KeywordsPage if P.TAGS in fields else ReviewPage
+            cls = PhotosPage if P.SCORE in fields else PeoplePage if grouping == "person" else \
+                PlacesPage if P.GPS in fields else ReviewPage
             pg = cls(self, fields, grouping, title)
             self.pages.append(pg)
             self.stack.addWidget(pg)
@@ -1414,14 +1404,21 @@ class MainWindow(QMainWindow):
         from .sortui import SORT_STEPS
         return SORT_STEPS if self.workflow == "sort" else STEPS
 
+    def after(self):
+        """The page that follows the one you are on, or None on the last."""
+        if self.workflow == "sort":
+            return self.SORT + self.stage + 1 if self.stage + 1 < len(self.sort_pages) else None
+        k = self.ORDER.index(self.stage) + 1
+        return self.ORDER[k] if k < len(self.ORDER) else None
+
     def _page_welcome(self):
-        """The start page: what do you want to do? (ClipShrink's welcome page layout)."""
+        """The start page: what do you want to do?"""
         p = QWidget()
         v = QVBoxLayout(p)
         v.setContentsMargins(36, 10, 36, 10)
         v.addStretch(1)
         self.welcome_title = QLabel()
-        self.welcome_title.setStyleSheet(theme.WELCOME_TITLE)
+        self.welcome_title.setObjectName("welcome")
         self.welcome_title.setAlignment(Qt.AlignCenter)
         v.addWidget(self.welcome_title)
         self.welcome_head = QLabel()
@@ -1447,77 +1444,82 @@ class MainWindow(QMainWindow):
         (the numbers above). The left pane shows the steps of the workflow you are in."""
         self.stack.setCurrentIndex(i)
         if 0 <= i < len(STEPS) or self.SORT <= i < self.SORT + len(self.sort_pages):
-            new = "sort" if i >= self.SORT else "metadata"
-            if new != self.workflow:
-                self.workflow = new
-                self.label_steps()
+            self.workflow = "sort" if i >= self.SORT else "metadata"
             self.stage = i - self.base()
-        names = self.step_names()
-        on_step = 0 <= i - self.base() < len(names) and i not in (self.SETTINGS, self.WELCOME)
         self.footer.setVisible(i not in (self.SETTINGS, self.WELCOME, self.SEARCH))
         self.write_button.setVisible(self.workflow == "metadata")
-        last = self.stage >= len(names) - 1
-        self.next_button.setVisible(on_step and not last)
-        if on_step and not last:
-            nxt = tr(names[self.stage + 1])
-            self.next_button.setText(tr("Next: {page}  →").format(page=nxt.lower() if self.stage + 1 < len(names) - 1 else nxt))
+        self.approve_all_button.setVisible(i == self.PHOTOS)
+        following = self.after()
+        self.next_button.setVisible(following is not None and i != self.PHOTOS)
+        if following is not None:
+            nxt = tr(self.step_names()[following - self.base()])
+            self.next_button.setText(tr("Next: {page}  →").format(page=nxt.lower() if following != self.JOURNAL else nxt))
         if i == self.JOURNAL:
             self.journal_page.reload()
         if 1 <= i <= len(self.pages):      # a review step: groups with nothing left to review leave its list
             self.pages[i - 1].reload()
-        if i >= self.SORT:
+        if self.SORT <= i < self.SORT + len(self.sort_pages):
             self.sort_pages[i - self.SORT].reload()
             self.update_sort_status()
         self.mark_steps()
 
-    def label_steps(self):
-        names = self.step_names()
-        for n, lab in enumerate(self.steps):
-            visible = n < len(names)
-            lab.setVisible(visible)
-            if visible:
-                lab.setText(f"{n + 1}  {tr(names[n])}")
-            else:
-                self.step_checks[n].hide()
-
     def mark_steps(self):
-        """The open step is lit; a step that is finished gets its tick."""
+        """The menu: the open page is lit; each says how much waits there, or has its tick when done.
+        The sorting steps show while you sort."""
         current = self.stack.currentIndex()
-        if current in (self.SETTINGS, self.WELCOME):   # the step you came from stays lit, as in ClipShrink
-            current = self.base() + self.stage
-        for n, lab in enumerate(self.steps):
-            done = False
-            if self.workflow == "sort":
-                flow = self.sort_flow
-                if n == 0:
-                    done = bool(flow and flow.plan)
-                elif n < len(self.sort_pages) - 1:
-                    done = bool(flow and flow.plan) and self.sort_pages[n].done()
-                else:
-                    done = self.sort_pages[-1].done_run is not None
-            elif 1 <= n <= len(self.pages):
-                mine = self.pages[n - 1].mine()
-                done = bool(mine) and not any(p.status == "pending" for p in mine)
-            elif n == self.READ:
-                done = bool(self.items)
-            if n >= len(self.step_names()):
-                continue
-            on = self.base() + n == current
-            lab.setObjectName("stepOn" if on else ("stepDone" if done else "stepOff"))
-            lab.style().unpolish(lab)
-            lab.style().polish(lab)
-            self.step_checks[n].setVisible(done and not on)
+        flow = self.sort_flow
+        for n in self.nav:
+            i, waiting, done = n.index, 0, False
+            if n.sub:
+                n.setVisible(self.workflow == "sort")
+            if i == self.PHOTOS:
+                page = self.pages[i - 1]
+                waiting = sum(page.state(p) in ("pending", "failed") for p in page._props)
+                done = not waiting and any(page.state(p) in ("accepted", "written") for p in page._props)
+            elif 1 <= i <= len(self.pages):
+                mine = self.pages[i - 1].mine()
+                waiting = sum(p.status == "pending" for p in mine)
+                done = bool(mine) and not waiting
+            elif i == self.SORT:
+                done = bool(flow and flow.plan)
+            elif self.SORT < i < self.SORT + len(self.sort_pages) - 1:
+                done = bool(flow and flow.plan) and self.sort_pages[i - self.SORT].done()
+            elif i == self.SORT + len(self.sort_pages) - 1:
+                done = self.sort_pages[-1].done_run is not None
+            n.show_state(i == current, str(waiting) if waiting else "✓" if done else "")
 
     def page_titles(self):
-        """The steps as the left pane shows them, without their numbers."""
-        return [lab.text().split("  ", 1)[1] for lab in self.steps[:len(self.step_names())]]
+        """The steps of the current workflow, as shown."""
+        return [tr(n) for n in self.step_names()]
+
+    # --- the look
+    def set_theme(self, mode):
+        """Light, dark, or the same as Windows. Everything on screen changes at once."""
+        self.settings["theme"] = mode
+        settings.save(self.settings)
+        self.apply_look()
+
+    def apply_look(self):
+        theme.apply_theme(QApplication.instance(), self.settings["theme"])
+        self.setStyleSheet(theme.stylesheet())
+
+    def follow_windows(self, *_):
+        if self.settings["theme"] == "auto" and theme.resolve("auto") != theme.name():
+            self.apply_look()
 
     # --- language and labels
     def retranslate(self):
-        self.setWindowTitle(f"{config.APP} {config.VERSION}")
-        self.label_steps()
-        self.settings_button.setText(tr("Settings"))
-        self.start_button.setText(tr("Start page"))
+        self.setWindowTitle(f"ORB > {config.APP} {config.VERSION}")
+        from .sortui import SORT_STEPS
+        for g, name in zip(self.nav_groups, (tr("My photos"), tr("Complete"), tr("Organise"))):
+            g.set_title(name)
+        names = {self.READ: tr("Folder"), self.SORT: tr("Sort into albums"), self.JOURNAL: tr("Journal"),
+                 self.SETTINGS: tr("Settings"), **{n: tr(PAGES[n - 1][0]) for n in range(1, len(PAGES) + 1)},
+                 **{self.SORT + n: tr(SORT_STEPS[n]) for n in range(1, len(SORT_STEPS))}}
+        for n in self.nav:
+            n.setText(names[n.index])
+        self.brand.setToolTip(tr("Start page"))
+        self.approve_all_button.setText(tr("Approve all"))
         self.search_box.setPlaceholderText(tr("Search…"))
         if hasattr(self, "search_page"):
             self.search_page.retranslate()
@@ -1652,9 +1654,9 @@ class MainWindow(QMainWindow):
             self._search_index = index.Index()
         return self._search_index
 
-    def find_keywords(self, show_progress=True):
-        """Keywords for what is seen in each photo, and the text inside, on this computer. Keywords
-        become proposals; the text goes to the search index only."""
+    def read_for_search(self, show_progress=True):
+        """What is on each photo and the text inside it, for the search box, on this computer.
+        Returns how many photos were read now."""
         if not self.items:
             return 0
         dlg = None
@@ -1665,9 +1667,9 @@ class MainWindow(QMainWindow):
             dlg.show()
             QApplication.processEvents()
         model = self.tagger()
-        idx = self.search_index()
         if dlg:
-            dlg.setLabelText(tr("Looking at your pictures…"))
+            dlg.setLabelText(tr("Looking at your pictures…") if model.gpu else
+                             tr("No usable NVIDIA graphics card was found, so pictures are read on the processor, much more slowly."))
             QApplication.processEvents()
 
         def progress(done, total):
@@ -1675,22 +1677,12 @@ class MainWindow(QMainWindow):
                 dlg.setMaximum(total)
                 dlg.setValue(done)
             QApplication.processEvents()
-        idx.update(self.items, model, progress, (lambda: dlg.wasCanceled()) if dlg else (lambda: False))
+        found = self.search_index().update(self.items, model, progress, (lambda: dlg.wasCanceled()) if dlg else (lambda: False))
         if dlg:
             dlg.close()
-        new = []
-        for it in self.items:
-            if it.kind != "photo" or not P.needs(it, "seen"):
-                continue                # this build already proposed its keywords (ShotTag's mark)
-            it.ran.add("seen")
-            kws = [k for k in idx.keywords(it.path) if tr(k) not in it.keywords]
-            if kws:
-                new.append(P.Proposal(str(it.path), P.TAGS, kws, list(it.keywords), "seen", {}, group=it.folder))
-        keep = [p for p in self.proposals if p.field != P.TAGS or p.status != "pending"]
-        have = {(p.path, p.field) for p in keep}
-        self.set_proposals(keep + [p for p in new if (p.path, p.field) not in have])
-        self.pages[4].retranslate()
-        return len(new)
+        if self.search_page.query:
+            self.run_search(self.search_page.query)
+        return len(found)
 
     def run_search(self, query):
         query = (query or "").strip()
@@ -1747,8 +1739,8 @@ class MainWindow(QMainWindow):
         self.set_proposals([p for p in self.proposals if p.field != P.REGIONS] + new)
 
     def update_write_button(self):
-        n = sum(p.status == "accepted" for p in self.proposals)
-        self.write_button.setText(ntr("Write {n} accepted change…", "Write {n} accepted changes…", n).format(n=n))
+        n = len({p.path for p in self.proposals if p.status == "accepted"})
+        self.write_button.setText(ntr("Write {n} file…", "Write {n} files…", n).format(n=n) if n else tr("Write…"))
         self.write_button.setEnabled(n > 0)
         pending = sum(p.status == "pending" for p in self.proposals)
         self.status.setText(ntr("{n} file read.", "{n} files read.", len(self.items)).format(n=len(self.items)) + "  " +
@@ -1796,7 +1788,13 @@ class MainWindow(QMainWindow):
             dlg.setLabelText(tr("Looking for dates and places…"))
             dlg.setMaximum(0)
             QApplication.processEvents()
-        self.set_proposals(gather(self.items))
+        photos = self.pages[self.PHOTOS - 1]
+        photos.forget()
+        found = gather(self.items)
+        for p in found:
+            if p.field == P.FAVOURITE:         # Google Photos' favourites: a suggestion on the Photos page, no more
+                photos.suggest(p.path, "Favourite")
+        self.set_proposals([p for p in found if p.field != P.FAVOURITE])
         if dlg:
             dlg.close()
         self.go(0)      # the summary stays in front; Next goes to the dates
@@ -1870,17 +1868,23 @@ class MainWindow(QMainWindow):
                     it.keywords = list(new)
                 elif f == P.SCORE:
                     it.score, it.done = dict(new), list(pl.marks)
+                elif f == P.ROLES:
+                    it.roles = list(new)
+                elif f == P.FAVOURITE:
+                    it.rating = config.FAVOURITE_RATING if new else 0
+        self.pages[self.PHOTOS - 1].reload()
+        self.mark_steps()
         have = {(p.path, p.field) for p in self.proposals}
         new = [p for p in places.propose_address(fresh) if (p.path, p.field) not in have]
         if new:
             self.set_proposals(self.proposals + new)
             self.go(self.stage)
 
-    # --- Highlights
-    def score_photos(self, confirm=None, transport=None, compare=None):
-        """Scores the album chosen on the Highlights page (scoreui.run)."""
-        from . import scoreui
-        return scoreui.run(self, self.pages[self.HIGHLIGHTS - 1], confirm, transport, compare)
+    # --- Photos
+    def analyse_photos(self, confirm=None, transport=None, compare=None):
+        """Keywords, scores and suggested marks for the album chosen on the Photos page (photosui.run)."""
+        from . import photosui
+        return photosui.run(self, self.pages[self.PHOTOS - 1], confirm, transport, compare)
 
     # --- AI for places
     def ask_ai(self, confirm=None, transport=None):
@@ -1921,6 +1925,7 @@ class MainWindow(QMainWindow):
         return len(props)
 
     def closeEvent(self, e):
+        QApplication.instance().styleHints().colorSchemeChanged.disconnect(self.follow_windows)
         self.et.close()
         super().closeEvent(e)
 

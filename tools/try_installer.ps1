@@ -49,4 +49,4 @@ function Test-Start($title) {
 Test-Start 'Data folder'
 $env:SHOTTAG_DATA = "$env:RUNNER_TEMP\shottag-data"
 New-Item -ItemType Directory -Force $env:SHOTTAG_DATA | Out-Null
-Test-Start 'ShotTag 0.4.1'
+Test-Start 'ORB > ShotTag 0.5.0'

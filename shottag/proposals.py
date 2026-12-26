@@ -10,7 +10,8 @@ from .scan import parse_date
 DATE, GPS, PEOPLE, FAVOURITE, REGIONS = "date", "gps", "people", "favourite", "regions"
 PLACE = "place"            # {city, state, country, cc}: the address, as text
 EVENT = "event"            # the album's name (XMP-iptcExt:Event), written when a file joins an album
-TAGS = "tags"              # keywords for what is seen (English keys, written in the interface language)
+TAGS = "tags"              # ShotTag's own keywords (English keys, written in the interface language)
+WORDS = "words"            # keywords for what is seen, or typed by the user: written exactly as they are
 KEYWORDS = "keywords"      # never proposed alone: the people's names, added when people are written
 SCORE = "score"            # {score, technique, composition, people, emotion, by, top, top_by} (score.py)
 ROLES = "roles"            # the part a picture plays (shottag:Role): the whole list, in ROLE_NAMES order

@@ -71,7 +71,7 @@ jobs:
       - name: The installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ShotTag-0.4.1-installer-for-testing
+          name: ShotTag-0.5.0-installer-for-testing
           path: |
             dist/ShotTag-Setup.exe
             dist/ShotTag-Setup.exe.sha256

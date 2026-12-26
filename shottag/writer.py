@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from . import config, exif, journal as journal_mod, proposals as P, tools
 from .i18n import N_
-from .proposals import DATE, GPS, PEOPLE, FAVOURITE, REGIONS, PLACE, KEYWORDS, EVENT, TAGS, ROLES, SCORE
+from .proposals import DATE, GPS, PEOPLE, FAVOURITE, REGIONS, PLACE, KEYWORDS, EVENT, TAGS, WORDS, ROLES, SCORE
 from .scan import kind_of, sidecar_of
 
 SIDECAR, INFILE = "sidecar", "infile"
@@ -116,6 +116,8 @@ def plan(proposals, items, mode):
             elif p.field == TAGS:
                 from .i18n import tr
                 seen += [tr(t) for t in (p.new if isinstance(p.new, list) else [p.new])]
+            elif p.field == WORDS:
+                seen += p.new
             elif p.field == ROLES:
                 roles = P.check_roles(p.new if isinstance(p.new, list) else [p.new])
                 if roles != P.check_roles(it.roles if it else []):
@@ -139,7 +141,7 @@ def plan(proposals, items, mode):
             merged[KEYWORDS] = kw + added
         if it:
             # "score" is marked only with a score: a rejected one can be asked for again
-            fp.marks = P.merged_marks(it.done, set(it.ran) | ({"score"} if SCORE in merged else set()))
+            fp.marks = P.merged_marks(it.done, set(it.ran) | ({"score"} if any(p.field == SCORE for p in props) else set()))
             fp.hierarchical = bool(it.hierarchical)
             fp.iptc_utf8 = not it.iptc or it.iptc_utf8
         old = {DATE: it.date if it else None, GPS: list(it.gps) if it and it.gps else None,

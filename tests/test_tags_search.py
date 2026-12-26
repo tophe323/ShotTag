@@ -156,10 +156,10 @@ def test_keywords_step_and_search_box_in_the_interface(qapp_instance, tmp_path):
     w.lang_box.setCurrentIndex(0)
     w.load_folder(tmp_path, show_progress=False)
     w.go(1)                                  # Next: the dates (reading stays on step 1)
-    w.go(5)
-    assert w.page_titles()[5] == "Keywords"
-    n = w.find_keywords(show_progress=False)
-    tags = {Path(p.path).name: p.new for p in w.proposals if p.field == "tags"}
+    w.go(w.PHOTOS)
+    w.settings["score_ai"] = "local"
+    n = w.analyse_photos()
+    tags = {Path(p.path).name: p.new for p in w.proposals if p.field == P.WORDS}
     assert n >= 1 and "Cat" in tags.get("cat.jpg", [])
     w.search_box.setFocus()
     QTest.keyClicks(w.search_box, "boulangerie")
@@ -187,8 +187,23 @@ def test_keywords_this_build_already_proposed_are_not_proposed_again(qapp_instan
     w.lang_box.setCurrentIndex(0)
     w.load_folder(tmp_path, show_progress=False)
     w.go(1)                                  # Next: the dates (reading stays on step 1)
-    w.find_keywords(show_progress=False)
-    tags = {Path(p.path).name: p.new for p in w.proposals if p.field == "tags"}
+    w.settings["score_ai"] = "local"
+    w.analyse_photos()
+    tags = {Path(p.path).name: p.new for p in w.proposals if p.field == P.WORDS}
     assert "done.jpg" not in tags
     assert "Cat" in tags.get("old.jpg", [])
     w.close()
+
+
+def test_the_search_reads_your_pictures_from_its_own_page(qapp_instance, tmp_path):
+    """With Claude or Gemini doing the keywords, the text inside pictures still has to be read here."""
+    from shottag.ui import MainWindow
+    sign = text_picture(tmp_path / "sign.jpg", "Boulangerie", 4)
+    w = MainWindow()
+    w.lang_box.setCurrentIndex(0)
+    w.load_folder(tmp_path, show_progress=False)
+    assert w.run_search("boulangerie") == [] and w.search_page.read_button.isEnabled()
+    assert w.read_for_search(show_progress=False) == 1
+    assert w.run_search("boulangerie")[0] == str(sign)
+    w.close()
+    i18n.set_language("en")

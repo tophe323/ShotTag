@@ -46,3 +46,6 @@ docs/.last_check.xml
 docs/.last_check.log
 docs/speed_history.md
 docs/check_history.md
+# Two icons drawn for the look, not photos
+!shottag/data/arrow.png
+!shottag/data/check.png

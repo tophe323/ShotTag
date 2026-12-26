@@ -1,19 +1,21 @@
 """The user's choices, saved in settings.json. A damaged file or unknown value falls back to the
 default. API keys are not here: they live in Windows Credential Manager (see secrets.py)."""
 import json
-from . import i18n, tools
+from . import i18n, theme, tools
 
 CHOICES = {
     "language": tuple(i18n.LANGUAGES),
+    "theme": theme.MODES,
     "mode": ("sidecar", "infile"),
     "place_ai": ("gemini", "claude"),
     "score_ai": ("claude", "gemini", "local"),
 }
 DEFAULTS = {
     "language": "fr",
+    "theme": "auto",         # "auto" follows Windows
     "mode": "infile",      # in the photo itself: what other programs read first
     "place_ai": "gemini",
-    "score_ai": "claude",    # photo scores: Haiku scores, Sonnet compares the best (score.py)
+    "score_ai": "claude",    # keywords, score and ideas: Haiku looks, Sonnet compares the best (score.py)
     "gemini_model": "gemini-3.5-flash-lite",
     "claude_model": "claude-haiku-5-5",
     "last_folder": "",

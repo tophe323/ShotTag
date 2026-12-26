@@ -25,6 +25,9 @@ and prints `CHECK PASSED` or `CHECK FAILED`.
 | `test_real_samples.py` | Your own files in `tests/real_samples`, copied first, in both modes. |
 | `test_speed.py` | 10,000 generated files read and proposed in under 5 minutes. |
 | `test_interface.py` | 500 proposals in one folder accepted in 2 actions; keys; dry run before writing; every page in each language. |
+| `test_photos_page.py` | The Photos page: keywords, marks and scores approved with the keyboard, one cover per album, nothing written before Write, undo. |
+| `test_look.py` | Light, dark and Auto; no colour outside `theme.py`; the window fits a 1280 px screen. |
+| `test_scores.py` | The score and its question, both engines faked, costs, scores written, read back and undone. |
 | `test_languages.py` | Every string exists in English, French and Dutch with the same placeholders. |
 
 ## Independent helpers

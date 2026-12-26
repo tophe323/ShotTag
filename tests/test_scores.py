@@ -101,7 +101,7 @@ def test_a_score_is_written_read_back_and_undone(tmp_path, mode, people):
         batch = writer.apply(plans, j, et, root=tmp_path)
         assert plans[0].message.startswith("Written"), plans[0].message
         again = scan.read_items([f], tmp_path, et)[0]
-    assert again.score == v and "score-1" in again.done
+    assert again.score == v and f"score-{config.MARKS['score']}" in again.done
     assert not score.needs(again, score.HAIKU) and score.needs(again, score.LOCAL)   # engines do not compare
     tags = exiftool_json(f if mode == "infile" else scan.sidecar_of(f), "XMP-shottag:all", "XMP-xmp:Rating")
     assert (tags["Score"], tags["ScoreTechnique"], tags["Top"]) == (82, 15, 3)
@@ -292,7 +292,7 @@ def test_repeated_failures_stop_the_run(tmp_path):
     def call(*a):
         n.append(1)
         raise OSError("bad key")
-    got, errors = score.score(its, ai.approve(score.estimate(its, its, "claude")), "k", call)
+    got, _seen, errors = score.score(its, ai.approve(score.estimate(its, its, "claude")), "k", call)
     assert got == {} and len(n) == score.GIVE_UP == len(errors)
 
 
@@ -370,7 +370,7 @@ def window(qapp_instance, tmp_path, monkeypatch):
     w.lang_box.setCurrentIndex(0)
     w.show()
     w.load_folder(lib, show_progress=False)
-    w.go(w.HIGHLIGHTS)
+    w.go(w.PHOTOS)
     w.lib = lib
     yield w
     w.close()
@@ -396,11 +396,11 @@ def test_claude_is_the_default_and_places_keep_their_own_engine(window):
 def test_the_confirmation_says_what_leaves_and_no_sends_nothing(window):
     texts, sent = [], []
     before = tree_hashes(window.lib)
-    assert window.score_photos(confirm=lambda t: texts.append(t) or False, transport=scorer(sent)) is None
+    assert window.analyse_photos(confirm=lambda t: texts.append(t) or False, transport=scorer(sent)) is None
     [t] = texts
     assert "6 photos" in t and "claude-haiku-5-5" in t and "claude-sonnet-5-6" in t
     assert "US dollars" in t and "faces" in t and "Anthropic" in t
-    assert sent == [] and window.pages[5].mine() == [] and tree_hashes(window.lib) == before
+    assert sent == [] and window.pages[3].mine() == [] and tree_hashes(window.lib) == before
 
 
 def test_score_review_write_reopen_and_undo(window):
@@ -410,26 +410,25 @@ def test_score_review_write_reopen_and_undo(window):
     def compare(key, model, jpegs, n):
         compared.append((model, len(jpegs)))
         return [6, 5, 4, 3, 2, 1]
-    page = window.pages[5]
+    page = window.pages[3]
     assert page.current_album().endswith(ALBUM)
-    assert window.score_photos(confirm=lambda t: True, transport=scorer(sent), compare=compare) == 6
+    assert window.analyse_photos(confirm=lambda t: True, transport=scorer(sent), compare=compare) == 6
     assert sent == [score.HAIKU] * 6 and compared == [(score.SONNET, 6)]
     assert tree_hashes(window.lib) == before             # proposals only
-    worst = min(page.mine(), key=lambda p: p.new["score"])
+    worst = min((p for p in page.mine() if p.field == P.SCORE), key=lambda p: p.new["score"])
     assert worst.new["top"] == 1 and page.top_paths()[0] == worst.path     # the comparison decides
-    assert page.top.item(0).text().startswith("1")
-    assert str(worst.new["score"]) not in page.top.item(0).text()          # no score that seems to disagree
-    page.size.setCurrentIndex(0)
-    assert len(page.top_paths()) == 5
-    page.size.setCurrentIndex(1)
-    assert len(page.top_paths()) == 6
-    page.accept_group()
+    page.filter.choose("top5")
+    assert page.shown() == page.top_paths(5) and len(page.shown()) == 5
+    page.filter.choose("top10")
+    assert page.shown() == page.top_paths() and len(page.shown()) == 6
+    assert page.place(worst.path) == 1
+    page.approve_all()
     assert window.write_accepted(confirm=lambda d: True)
     assert all(p.status == "written" for p in page.mine())
     first = page.top_paths()
     window.load_folder(window.lib, show_progress=False)
     assert page.top_paths() == first and page.mine() == []                 # read back from the files
-    assert window.score_photos(confirm=lambda t: pytest.fail("asked again"), transport=scorer(sent)) == 0
+    assert window.analyse_photos(confirm=lambda t: pytest.fail("asked again"), transport=scorer(sent)) == 0
     assert len(sent) == 6                                                  # nothing is paid twice
     for b in window.journal().batches():
         assert all(m == "Restored." for _p, m in writer.undo(b["id"], window.journal()))
@@ -438,60 +437,75 @@ def test_score_review_write_reopen_and_undo(window):
 
 
 def test_a_new_photo_joins_an_album_already_scored(window):
-    window.score_photos(confirm=lambda t: True, transport=scorer([]), compare=lambda *a: [1, 2, 3, 4, 5, 6])
-    window.pages[5].accept_group()
+    window.analyse_photos(confirm=lambda t: True, transport=scorer([]), compare=lambda *a: [1, 2, 3, 4, 5, 6])
+    window.pages[3].approve_all()
     window.write_accepted(confirm=lambda d: True)
     make_photo(window.lib / ALBUM / "Phone" / "late.jpg", seed=99)
     window.load_folder(window.lib, show_progress=False)
     sent, seen = [], []
-    window.score_photos(confirm=lambda t: seen.append(t) or True, transport=scorer(sent),
+    window.analyse_photos(confirm=lambda t: seen.append(t) or True, transport=scorer(sent),
                         compare=lambda k, m, jpegs, n: list(range(len(jpegs), 0, -1)))
-    assert len(sent) == 1 and "6 photos already scored" in seen[0]
-    tops = [p.new["top"] for p in window.pages[5].mine()]
+    assert len(sent) == 1 and "6 photos already done" in seen[0]
+    tops = [p.new["top"] for p in window.pages[3].mine() if p.field == P.SCORE]
     assert len(tops) == 6 or len(tops) == 7                                # every photo whose place moved
-    assert len(window.pages[5].top_paths()) == 7
+    assert len(window.pages[3].top_paths()) == 7
 
 
 def test_when_the_comparison_fails_the_top_follows_the_scores_and_says_so(window):
     def broken(*a):
         raise OSError("down")
-    assert window.score_photos(confirm=lambda t: True, transport=scorer([]), compare=broken) == 6
-    page = window.pages[5]
-    best = max(page.mine(), key=lambda p: p.new["score"])
+    assert window.analyse_photos(confirm=lambda t: True, transport=scorer([]), compare=broken) == 6
+    page = window.pages[3]
+    best = max((p for p in page.mine() if p.field == P.SCORE), key=lambda p: p.new["score"])
     assert best.new["top"] == 1 and best.new["top_by"] == score.HAIKU
     assert "down" in page.result.text() and page.result.isVisibleTo(page)
 
 
-def test_the_list_to_review_and_the_top_show_the_same_album(window):
-    page = window.pages[5]
+def test_every_album_can_be_done_at_once_and_each_has_its_own_top(window):
+    page = window.pages[3]
     page.albums.setCurrentIndex(page.albums.count() - 1)
     assert page.current_album() is None and "All" in page.albums.currentText()
-    assert window.score_photos(confirm=lambda t: True, transport=scorer([]), compare=lambda *a: []) == 7
-    for i in (0, 1):
+    assert window.analyse_photos(confirm=lambda t: True, transport=scorer([]), compare=lambda *a: []) == 7
+    assert len(page.shown()) == 7
+    for i, n in ((0, 6), (1, 1)):
         page.albums.setCurrentIndex(i)
-        assert page.current_key() == page.current_album()
-        assert {p.path for p in page.model.rows} == set(page.top_paths())
-    page.groups.setCurrentRow(0)
-    assert page.current_album() == page.current_key()
-    from PySide6.QtCore import Qt
-    assert score.HAIKU in page.model.data(page.model.index(0, 2), Qt.ToolTipRole)
+        assert len(page.shown()) == n and page.place(page.top_paths()[0]) == 1
+        assert {score.album_of(x) for x in window.items if str(x.path) in page.shown()} == {page.current_album()}
+    assert score.HAIKU in page.score_text(page.top_paths()[0])           # who scored is said
 
 
-def test_a_rejected_score_leaves_the_top_and_the_others_keep_their_place(window):
-    window.score_photos(confirm=lambda t: True, transport=scorer([]), compare=lambda *a: [1, 2, 3, 4, 5, 6])
-    page = window.pages[5]
+def test_a_photo_left_to_review_is_not_written_and_the_others_keep_their_place(window):
+    window.analyse_photos(confirm=lambda t: True, transport=scorer([]), compare=lambda *a: [1, 2, 3, 4, 5, 6])
+    page = window.pages[3]
     second = page.top_paths()[1]
-    page._set([p for p in page.mine() if p.path == second], "rejected")
+    page.approve_all()
+    page.select(second)
+    page.skip()
+    window.write_accepted(confirm=lambda d: True)
+    window.load_folder(window.lib, show_progress=False)
     assert second not in page.top_paths()
-    assert [page.top.item(i).text() for i in range(page.top.count())] == ["1", "3", "4", "5", "6"]
+    assert [page.place(p) for p in page.top_paths()] == [1, 3, 4, 5, 6]
 
 
 def test_the_local_engine_asks_nothing_and_needs_no_key(window, monkeypatch):
     monkeypatch.setattr(keys, "get", lambda p: "")
     monkeypatch.setattr(type(window), "tagger", lambda self: FakeModel())
+
+    class Seen:                                       # the search index: keywords found on this computer
+        def update(self, *a, **k):
+            return {}
+
+        def keywords(self, path):
+            return ["Cat", "Sea"]
+
+        def close(self):
+            pass
+    window._search_index = Seen()
     window.settings["score_ai"] = "local"
-    assert window.score_photos(confirm=lambda t: pytest.fail("nothing is sent: no question")) == 6
-    assert all(p.new["by"] == score.LOCAL for p in window.pages[5].mine())
+    assert window.analyse_photos(confirm=lambda t: pytest.fail("nothing is sent: no question")) == 6
+    page = window.pages[3]
+    assert {p.new["by"] for p in page.mine() if p.field == P.SCORE} == {score.LOCAL}
+    assert all(page.words(p) == ["Cat", "Sea"] for p in page.shown())
 
 
 def test_without_a_key_nothing_starts(window, monkeypatch):
@@ -499,5 +513,5 @@ def test_without_a_key_nothing_starts(window, monkeypatch):
     said = []
     monkeypatch.setattr(keys, "get", lambda p: "")
     monkeypatch.setattr(QMessageBox, "warning", lambda *a: said.append(a[-1]))
-    assert window.score_photos(confirm=lambda t: pytest.fail("asked")) is None
+    assert window.analyse_photos(confirm=lambda t: pytest.fail("asked")) is None
     assert "key" in said[0]

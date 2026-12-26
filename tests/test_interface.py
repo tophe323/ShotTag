@@ -265,9 +265,9 @@ def test_reading_stays_on_step_one_and_empty_steps_say_why(window, tmp_path):
     make_photo(lib / "Divers" / "IMG_0002.jpg", w=16, h=12, date="2019:07:03 10:00:00")
     window.load_folder(lib, show_progress=False)
     assert window.stack.currentIndex() == window.READ
-    fav = window.pages[3]
-    assert fav.empty.isVisibleTo(fav) and "Google Takeout" in fav.empty.text()
-    assert not fav._split.isVisibleTo(fav)
+    people = window.pages[2]
+    assert people.empty.isVisibleTo(people) and "No one to propose yet" in people.empty.text()
+    assert not people._split.isVisibleTo(people)
     dates = window.pages[0]
     assert not dates.empty.isVisibleTo(dates) and dates.groups.count() == 1
     for p in window.proposals:

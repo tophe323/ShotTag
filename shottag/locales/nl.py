@@ -10,7 +10,6 @@ MESSAGES = {
     "Dates": "Datums",
     "Places": "Plaatsen",
     "People": "Personen",
-    "Favourites": "Favorieten",
     "Journal and undo": "Logboek en ongedaan maken",
     "File": "Bestand",
     "Now": "Nu",
@@ -105,7 +104,6 @@ MESSAGES = {
     'Language': 'Taal',
     'Next: {page}  →': 'Volgende: {page}  →',
     'Photos': "Foto's",
-    'Pick a folder. ShotTag reads it and every folder inside it, photos first, and proposes dates, places, people and favourites. Nothing is changed yet.': "Kies een map. ShotTag leest die en elke map erin, foto's eerst, en stelt datums, plaatsen, personen en favorieten voor. Er wordt nog niets gewijzigd.",
     'Save': 'Opslaan',
     'Videos': "Video's",
     'Welcome to {app}': 'Welkom bij {app}',
@@ -148,7 +146,6 @@ MESSAGES = {
     'Choose the folder to sort first.': 'Kies eerst de map om te sorteren.',
     'Choose the folder to sort…': 'Map om te sorteren kiezen…',
     'Choose the folder your phone or camera fills, for example Camera Uploads. ShotTag groups its pictures into events and proposes an album folder for each, following your folder pattern. Nothing is moved before the last step.': "Kies de map die uw telefoon of camera vult, bijvoorbeeld Camera Uploads. ShotTag groepeert de foto's in evenementen en stelt voor elk een albummap voor volgens uw mappatroon. Niets wordt verplaatst voor de laatste stap.",
-    'Dates, places, people and favourites written into the files of a folder you choose, after you check every proposal.': 'Datums, plaatsen, personen en favorieten geschreven in de bestanden van een map naar keuze, nadat u elk voorstel hebt gecontroleerd.',
     'Decision': 'Beslissing',
     'Delete': 'Verwijderen',
     'Delete (D)': 'Verwijderen (D)',
@@ -218,16 +215,13 @@ MESSAGES = {
     'Document': 'Document',
     'Dog': 'Hond',
     'Festival': 'Festival',
-    'Find keywords and text': 'Trefwoorden en tekst zoeken',
     'Flowers': 'Bloemen',
     'Food': 'Eten',
-    'Keywords': 'Trefwoorden',
     'Looking at your pictures…': "Uw foto's worden bekeken…",
     'Mountains': 'Bergen',
     'No usable NVIDIA graphics card was found, so pictures are read on the processor, much more slowly.': "Geen bruikbare NVIDIA-videokaart gevonden: de foto's worden door de processor gelezen, veel trager.",
     'Party': 'Feest',
     'Plane': 'Vliegtuig',
-    'Read on the graphics card, on this computer only.': 'Gelezen door de videokaart, alleen op deze computer.',
     'Sea': 'Zee',
     'Search': 'Zoeken',
     'Search…': 'Zoeken…',
@@ -269,45 +263,114 @@ MESSAGES = {
     'Loading the image model…': 'Beeldmodel laden…',
     'Looking for dates and places…': 'Datums en plaatsen zoeken…',
     'No date to propose. Every file has a date that fits its folder\'s name, or no folder name gives a date ("2024-11-05 au 07 - Porto", "Été 2015"...).': 'Geen datum voor te stellen. Elk bestand heeft een datum die past bij de naam van zijn map, of geen mapnaam geeft een datum ("2024-11-05 au 07 - Porto", "Été 2015"...).',
-    'No favourite to propose. ShotTag finds favourites only in a Google Takeout export (the .json files Google puts beside each photo). You can also mark favourites while reviewing an album in Sort my pictures.': "Geen favoriet voor te stellen. ShotTag vindt favorieten alleen in een Google Takeout-export (de .json-bestanden die Google naast elke foto zet). U kunt ook favorieten markeren wanneer u een album nakijkt in Mijn foto's sorteren.",
-    'No keyword proposed yet. Press Find keywords and text: ShotTag looks at each photo on this computer.': 'Nog geen trefwoorden voorgesteld. Druk op Trefwoorden en tekst zoeken: ShotTag bekijkt elke foto op deze computer.',
     'No one to propose yet. Find the faces with the button above, then name a few: ShotTag proposes those people in your other photos.': "Nog niemand voor te stellen. Zoek de gezichten met de knop hierboven en geef er een paar een naam: ShotTag stelt die personen voor in uw andere foto's.",
     "No place to propose. Every file has a position and a place name, or nothing nearby in time, in a camera's GPS track or in a folder name gives one. Photos still without a position can be sent to the AI with the button above.": "Geen plaats voor te stellen. Elk bestand heeft een positie en een plaatsnaam, of niets geeft er een (een foto kort ervoor of erna, het GPS-spoor van een camera, een mapnaam). Foto's zonder positie kunnen met de knop hierboven naar de AI worden gestuurd.",
     # --- Photo scores
     "All albums": "Alle albums",
-    "Anthropic Claude: Haiku scores, Sonnet picks the top": "Anthropic Claude: Haiku geeft punten, Sonnet kiest de top",
     "Comparing the best photos…": "De beste foto's vergelijken…",
-    "Each photo gets up to 25 for technique, composition, people, and emotion and memory. The best ones make the album's top. Accept the scores, then press Write to keep them in the files.": "Elke foto krijgt tot 25 punten voor techniek, compositie, personen, en emotie en herinnering. De beste vormen de top van het album. Aanvaard de scores en druk dan op Schrijven om ze in de bestanden te bewaren.",
-    "Engine for photo scores": "Motor voor fotoscores",
     "Estimated cost: about {usd} US dollars, {most} if every answer were as long as allowed.": "Geschatte kost: ongeveer {usd} US-dollar, {most} als elk antwoord zo lang was als toegestaan.",
-    "Every photo here already has its score. Nothing was sent.": "Elke foto heeft al een score. Er is niets verstuurd.",
     "Google Gemini": "Google Gemini",
-    "Highlights": "Beste foto's",
-    "No score yet. Choose an album above and press Score the photos: its best ones then show here.": "Nog geen score. Kies hierboven een album en druk op Foto's scoren: de beste verschijnen dan hier.",
     "Photos of people go to {ai} with their faces visible: the score needs them. Each photo is sent at most {side} pixels wide, without its metadata, its file name or anyone's name. The face recognition data stays on this computer.": "Foto's van mensen gaan naar {ai} met zichtbare gezichten: de score heeft ze nodig. Elke foto wordt hoogstens {side} pixels groot verstuurd, zonder metadata, zonder bestandsnaam en zonder namen van personen. De gegevens voor gezichtsherkenning blijven op deze computer.",
-    "Prices checked on {date}. Keys are kept in Windows Credential Manager. Before a photo leaves this computer to find a place, every face on it is covered. Photos sent to be scored keep their faces visible.": "Prijzen gecontroleerd op {date}. Sleutels worden bewaard in Windows Referentiebeheer. Voor een foto deze computer verlaat om een plaats te vinden, wordt elk gezicht erop afgedekt. Foto's die een score moeten krijgen, houden hun gezichten zichtbaar.",
-    "Score the photos…": "Foto's scoren…",
     "Scored by {by}.": "Score van {by}.",
     "Scored by {by}. Place {top} in the album's top, by score.": "Score van {by}. Plaats {top} in de top van het album, volgens de score.",
     "Scored by {by}. Place {top} in the album's top: {top_by} compared the best photos side by side.": "Score van {by}. Plaats {top} in de top van het album: {top_by} vergeleek de beste foto's naast elkaar.",
-    "Scoring your photos…": "Je foto's krijgen een score…",
     "The comparison failed, so the top follows the scores: {error}": "De vergelijking is mislukt, dus de top volgt de scores: {error}",
     "Then {model} compares each album's best photos ({n} in all) and sets its top.": "Daarna vergelijkt {model} de beste foto's van elk album ({n} in totaal) en bepaalt de top.",
     "This computer: free, nothing is sent": "Deze computer: gratis, er wordt niets verstuurd",
-    "Top set by the scores of {ai}.": "Top volgens de scores van {ai}.",
-    "Top set by {ai}, which compared the album's best photos side by side.": "Top bepaald door {ai}, die de beste foto's van het album naast elkaar vergeleek.",
     "Top {n}": "Top {n}",
     "composition": "compositie",
     "emotion": "emotie",
     "people": "personen",
     "technique": "techniek",
     "top {n}": "top {n}",
+    # --- The Photos page, the menu and the look
+    'AI for keywords and scores':
+        'AI voor trefwoorden en scores',
+    'Add a keyword':
+        'Trefwoord toevoegen',
+    'All':
+        'Alle',
+    'Already in the file: {words}':
+        'Al in het bestand: {words}',
+    'Analyse the photos…':
+        "Foto's analyseren…",
+    'Anthropic Claude: Haiku looks, Sonnet picks the top':
+        'Anthropic Claude: Haiku analyseert, Sonnet kiest de top',
+    'Appearance':
+        'Weergave',
+    'Approve all':
+        'Alles goedkeuren',
+    'Approve and next (Enter)':
+        'Goedkeuren en volgende (Enter)',
+    'Approve the {n} photos (Enter)':
+        "De {n} foto's goedkeuren (Enter)",
+    'Auto':
+        'Auto',
+    'Auto follows Windows.':
+        'Auto volgt Windows.',
+    'Click to leave this keyword out, click again to keep it.':
+        'Klik om dit trefwoord weg te laten, klik opnieuw om het te houden.',
+    'Complete':
+        'Aanvullen',
+    'Composition':
+        'Compositie',
+    'Ctrl or Shift chooses several photos: a mark or a yes then counts for all of them.':
+        "Met Ctrl of Shift kies je meer foto's: een markering of goedkeuring geldt dan voor allemaal.",
+    'Dark':
+        'Donker',
+    'Emotion':
+        'Emotie',
+    'Every photo here is already done. Nothing was sent.':
+        "Al deze foto's zijn al geanalyseerd. Er is niets verstuurd.",
+    'Journal':
+        'Logboek',
+    'Keywords, scores, favourites, dates, places and people, written into the files of a folder you choose after you check them.':
+        'Trefwoorden, scores, favorieten, datums, plaatsen en personen, geschreven in de bestanden van een map die je kiest, nadat je ze hebt nagekeken.',
+    'Light':
+        'Licht',
+    'Looking at your photos…':
+        "Je foto's worden geanalyseerd…",
+    'Mark as':
+        'Markeren als',
+    'Mark as (dashed: suggested)':
+        'Markeren als (stippellijn: voorgesteld)',
+    'My photos':
+        "Mijn foto's",
+    'No photo here yet. Choose a folder first.':
+        'Nog geen foto hier. Kies eerst een map.',
+    'No score yet. Press Analyse the photos: the best ones then show here.':
+        "Nog geen score. Druk op Foto's analyseren: de beste verschijnen dan hier.",
+    'Nothing left to review here.':
+        'Hier is niets meer na te kijken.',
+    'Organise':
+        'Ordenen',
+    'Pick a folder. ShotTag reads it and every folder inside it, photos first, and proposes dates, places and people. The Photos page adds keywords, scores and marks. Nothing is changed yet.':
+        "Kies een map. ShotTag leest ze met al haar submappen, eerst de foto's, en stelt datums, plaatsen en personen voor. De pagina Foto's voegt trefwoorden, scores en markeringen toe. Er wordt nog niets gewijzigd.",
+    'Prices checked on {date}. Keys are kept in Windows Credential Manager. Before a photo leaves this computer to find a place, every face on it is covered. Photos sent for keywords and a score keep their faces visible.':
+        "Prijzen gecontroleerd op {date}. Sleutels worden bewaard in Windows Referentiebeheer. Voor een foto deze computer verlaat om een plaats te vinden, wordt elk gezicht erop bedekt. Op foto's die voor trefwoorden en een score worden verstuurd, blijven de gezichten zichtbaar.",
+    'Read the pictures of this folder for the search':
+        "Foto's van deze map lezen voor het zoeken",
+    'Skip':
+        'Overslaan',
+    'Sort into albums':
+        'Sorteren in albums',
+    'Suggested':
+        'Voorgesteld',
+    'Suggested keywords':
+        'Voorgestelde trefwoorden',
+    'Technique':
+        'Techniek',
+    'What is on each picture and the text inside it, read on this computer only.':
+        'Wat op elke foto staat en de tekst erin, alleen op deze computer gelezen.',
+    'Write…':
+        'Schrijven…',
+    'nobody, not counted':
+        'niemand, telt niet mee',
 }
 
 PLURALS = {
     'Send {n} photo to {ai} ({model})?': ('{n} foto naar {ai} ({model}) sturen?', "{n} foto's naar {ai} ({model}) sturen?"),
     "{n} photo": ("{n} foto", "{n} foto's"),
-    "Write {n} accepted change…": ("{n} aanvaarde wijziging schrijven…", "{n} aanvaarde wijzigingen schrijven…"),
     "Write {n} file": ("{n} bestand schrijven", "{n} bestanden schrijven"),
     "{n} file cannot hold these values and will be left alone.":
         ("{n} bestand kan deze waarden niet bevatten en blijft ongemoeid.",
@@ -335,8 +398,14 @@ PLURALS = {
     '{n} picture to move.': ('{n} foto te verplaatsen.', "{n} foto's te verplaatsen."),
     '{n} to confirm': ('{n} te bevestigen', '{n} te bevestigen'),
     '{n} picture for “{q}”. Double-click one to see it in its folder.': ('{n} foto voor ‘{q}’. Dubbelklik op een foto om ze in haar map te zien.', "{n} foto's voor ‘{q}’. Dubbelklik op een foto om ze in haar map te zien."),
-    "{n} photo already scored: not scored again.": ("{n} foto heeft al een score en krijgt geen nieuwe.", "{n} foto's hebben al een score en krijgen geen nieuwe."),
-    "Send {n} photo to {ai} ({model}) to be scored?": ("{n} foto naar {ai} ({model}) sturen voor een score?", "{n} foto's naar {ai} ({model}) sturen voor een score?"),
-    "{n} photo could not be scored: {error}": ("{n} foto kon geen score krijgen: {error}", "{n} foto's konden geen score krijgen: {error}"),
-    "{n} photo scored.": ("{n} foto kreeg een score.", "{n} foto's kregen een score."),
+    'Send {n} photo to {ai} ({model}) for keywords, a score and suggested marks?':
+        ('{n} foto naar {ai} ({model}) sturen voor trefwoorden, een score en voorgestelde markeringen?', "{n} foto's naar {ai} ({model}) sturen voor trefwoorden, een score en voorgestelde markeringen?"),
+    'Write {n} file…':
+        ('{n} bestand schrijven…', '{n} bestanden schrijven…'),
+    '{n} photo already done: not sent again.':
+        ('{n} foto al geanalyseerd: wordt niet opnieuw verstuurd.', "{n} foto's al geanalyseerd: worden niet opnieuw verstuurd."),
+    '{n} photo could not be done: {error}':
+        ('{n} foto kon niet geanalyseerd worden: {error}', "{n} foto's konden niet geanalyseerd worden: {error}"),
+    '{n} photo done.':
+        ('{n} foto geanalyseerd.', "{n} foto's geanalyseerd."),
 }

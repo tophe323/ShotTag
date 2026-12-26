@@ -1,0 +1,297 @@
+"""The parts of the ORB look that Qt does not have: the menu's rows and groups, the Auto / Light / Dark
+switch, keyword chips, the marks, the score. Each paints with theme.c(), so it follows the look."""
+from PySide6.QtCore import QByteArray, QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from .theme import c
+
+# One outline set: 24 x 24, stroke 1.8
+ICONS = {
+    "folder": "M3 6h6l2 2h10v11H3z",
+    "photo": "M3 6h18v13H3zM3 16l5-5 4 4 3-3 6 5M15.5 9.5h.01",
+    "date": "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5",
+    "place": "M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11zM12 10h.01",
+    "people": "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 3-6 6-6s6 2 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14c2 .8 3 3 3 6",
+    "album": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+    "journal": "M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4M12 8v4l3 2",
+    "settings": "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
+    "Favourite": "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z",
+    "Wallpaper": "M3 5h18v11H3zM9 20h6M12 16v4",
+    "Cover": "M5 4h14v16H5zM8 8h8M8 11h5",
+    "Print": "M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z",
+    "Share": "M12 15V4M8 7.5 12 4l4 3.5M5 12v8h14v-8",
+    "Private": "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+}
+
+
+def draw_icon(painter, name, rect, colour):
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="{ICONS[name]}" fill="none" '
+           f'stroke="{colour}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    QSvgRenderer(QByteArray(svg.encode())).render(painter, QRectF(rect))
+
+
+def font(widget, px, weight=QFont.Normal):
+    f = QFont(widget.font())
+    f.setPixelSize(px)
+    f.setWeight(weight)
+    return f
+
+
+def rounded(painter, rect, radius, fill=None, pen=None):
+    painter.setPen(pen or Qt.NoPen)
+    painter.setBrush(QColor(fill) if fill else Qt.NoBrush)
+    painter.drawRoundedRect(QRectF(rect), radius, radius)
+
+
+class NavItem(QPushButton):
+    """A row of the menu: icon, name, and how many things wait there (or a tick when all is done)."""
+
+    def __init__(self, icon=None, index=0, sub=False):
+        super().__init__()
+        self.icon_name, self.index, self.sub = icon, index, sub
+        self.on, self.note = False, ""
+        self.setFixedHeight(32)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.TabFocus)
+
+    def show_state(self, on, note=""):
+        self.on, self.note = on, note
+        self.setAccessibleName(f"{self.text()} {note}".strip())
+        self.update()
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = self.rect()
+        if self.on:
+            rounded(p, r, 10, c("nav_on"))
+        elif self.underMouse():
+            rounded(p, r, 10, c("nav_hover"))
+        if self.hasFocus():
+            rounded(p, QRectF(r).adjusted(1, 1, -1, -1), 9, None, QPen(QColor(c("nav_group")), 2))
+        fore = c("on_solid") if self.on else c("nav_text")
+        x = 10
+        if self.icon_name:
+            draw_icon(p, self.icon_name, QRect(x, 6, 20, 20), fore)
+        x += 30
+        p.setFont(font(self, 12))
+        side = p.fontMetrics().horizontalAdvance(self.note) + 8 if self.note else 0
+        p.setPen(QColor(fore if self.on else c("nav_hint")))
+        p.drawText(r.adjusted(0, 0, -10, 0), Qt.AlignRight | Qt.AlignVCenter, self.note)
+        p.setFont(font(self, 13 if self.sub else 14, QFont.DemiBold if self.on else QFont.Normal))
+        p.setPen(QColor(fore))
+        room = r.adjusted(x, 0, -10 - side, 0)
+        p.drawText(room, Qt.AlignLeft | Qt.AlignVCenter, p.fontMetrics().elidedText(self.text(), Qt.ElideRight, room.width()))
+
+
+class NavGroup(QWidget):
+    """A group of the menu: an orange title, its pages, and the thin line that ties them together."""
+
+    def __init__(self, items):
+        super().__init__()
+        self.title = QLabel()
+        self.title.setObjectName("navGroup")
+        f = self.title.font()
+        f.setLetterSpacing(QFont.PercentageSpacing, 109)
+        self.title.setFont(f)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        lay.addWidget(self.title)
+        self.body = QWidget()
+        rows = QVBoxLayout(self.body)
+        rows.setContentsMargins(28, 0, 0, 0)
+        rows.setSpacing(1)
+        for i in items:
+            rows.addWidget(i)
+        lay.addWidget(self.body)
+
+    def set_title(self, text):
+        self.title.setText(text.upper())
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setPen(QPen(QColor(c("nav_group")), 1))
+        g = self.body.geometry()
+        p.drawLine(QPointF(19.5, g.top()), QPointF(19.5, g.bottom()))
+
+
+class Segments(QFrame):
+    """A few choices side by side, one of them chosen."""
+    changed = Signal(str)
+
+    def __init__(self, keys, value):
+        super().__init__()
+        self.setObjectName("segments")
+        self.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(2, 2, 2, 2)
+        lay.setSpacing(2)
+        self.group = QButtonGroup(self)
+        self.buttons = {}
+        for k in keys:
+            b = QPushButton()
+            b.setObjectName("segment")
+            b.setCheckable(True)
+            b.setFocusPolicy(Qt.TabFocus)
+            b.clicked.connect(lambda _c=False, k=k: self.changed.emit(k))
+            self.group.addButton(b)
+            self.buttons[k] = b
+            lay.addWidget(b)
+        self.buttons[value].setChecked(True)
+
+    def value(self):
+        return next(k for k, b in self.buttons.items() if b.isChecked())
+
+    def choose(self, key):
+        self.buttons[key].setChecked(True)
+        self.changed.emit(key)
+
+    def set_texts(self, texts):
+        for b, t in zip(self.buttons.values(), texts):
+            b.setText(t)
+
+    def texts(self):
+        return [b.text() for b in self.buttons.values()]
+
+
+class Flow(QWidget):
+    """Widgets one after the other, on as many lines as they need."""
+    GAP = 6
+
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+
+    def set_parts(self, parts):
+        for w in self.parts:
+            if w not in parts:
+                w.hide()
+                w.deleteLater()
+        self.parts = parts
+        for w in parts:
+            w.setParent(self)
+            w.show()
+        self.arrange()
+
+    def arrange(self):
+        x = y = high = 0
+        for w in self.parts:
+            s = w.sizeHint()
+            s = QSize(min(max(s.width(), w.minimumWidth()), self.width()), s.height())
+            if x and x + s.width() > self.width():
+                x, y, high = 0, y + high + self.GAP, 0
+            w.setGeometry(x, y, s.width(), s.height())
+            x, high = x + s.width() + self.GAP, max(high, s.height())
+        self.setFixedHeight(max(y + high, 1))
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        if ev.size().width() != ev.oldSize().width():
+            self.arrange()
+
+
+class MarkTile(QPushButton):
+    """A mark to give or take away. A dashed outline: the AI suggests it."""
+
+    def __init__(self, role, key):
+        super().__init__()
+        self.role, self.key, self.idea = role, key, False
+        self.setCheckable(True)
+        self.setFocusPolicy(Qt.TabFocus)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFixedHeight(58)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setMinimumWidth(80)
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        on = self.isChecked()
+        back = c("solid") if on else c("button_hover") if self.underMouse() and self.isEnabled() else c("button")
+        pen = QPen(QColor(c("mark")), 2) if self.hasFocus() else \
+            QPen(QColor(c("mark")), 1.5, Qt.DashLine) if self.idea and not on else None
+        rounded(p, r, 14, back, pen)
+        fore = c("off") if not self.isEnabled() else c("on_solid") if on else c("text")
+        draw_icon(p, self.role, QRectF(r.center().x() - 10, 9, 20, 20), fore)
+        p.setPen(QColor(fore))
+        p.setFont(font(self, 13))
+        p.drawText(r.adjusted(4, 30, -4, -4), Qt.AlignHCenter | Qt.AlignVCenter, self.text())
+        p.setFont(font(self, 11, QFont.DemiBold))
+        p.setPen(QColor(fore if on or not self.isEnabled() else c("hint")))
+        p.drawText(r.adjusted(0, 5, -9, 0), Qt.AlignRight | Qt.AlignTop, self.key)
+
+
+class ScoreView(QWidget):
+    """The score out of 100 and its four parts out of 25."""
+
+    def __init__(self):
+        super().__init__()
+        self.total, self.rows = None, []
+        self.setFixedHeight(88)
+
+    def show_score(self, total, rows):
+        """rows: (name, value, or a text when it does not count)."""
+        self.total, self.rows = total, rows
+        self.setAccessibleName(f"{total}/100: " + ", ".join(f"{n} {v}" for n, v in rows))
+        self.update()
+
+    def paintEvent(self, _ev):
+        if self.total is None:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        big, small = font(self, 34, QFont.Bold), font(self, 13)
+        p.setFont(big)
+        p.setPen(QColor(c("text")))
+        wide = p.fontMetrics().horizontalAdvance(str(self.total))
+        base = self.height() // 2 + p.fontMetrics().capHeight() // 2
+        p.drawText(0, base, str(self.total))
+        p.setFont(small)
+        p.setPen(QColor(c("hint")))
+        p.drawText(wide + 4, base, "/100")
+        x, step = 104, self.height() / max(len(self.rows), 1)
+        names = max([p.fontMetrics().horizontalAdvance(n) for n, _v in self.rows] + [0]) + 10
+        for k, (name, v) in enumerate(self.rows):
+            line = QRectF(x, k * step, self.width() - x, step)
+            p.setPen(QColor(c("text")))
+            p.drawText(line, Qt.AlignLeft | Qt.AlignVCenter, name)
+            if isinstance(v, str):
+                p.setPen(QColor(c("hint")))
+                p.drawText(line.adjusted(names, 0, 0, 0), Qt.AlignLeft | Qt.AlignVCenter, v)
+                continue
+            p.drawText(line, Qt.AlignRight | Qt.AlignVCenter, str(v))
+            bar = QRectF(x + names, line.center().y() - 3, line.width() - names - 28, 6)
+            rounded(p, bar, 3, c("track"))
+            if v:
+                rounded(p, QRectF(bar.x(), bar.y(), max(6, bar.width() * v / 25), 6), 3, c("mark"))
+
+
+class Picture(QWidget):
+    """A whole photo on a quiet background, with round corners."""
+
+    def __init__(self, height):
+        super().__init__()
+        self.pixmap, self.text = QPixmap(), ""
+        self.setFixedHeight(height)
+
+    def show_picture(self, pixmap, text=""):
+        self.pixmap, self.text = pixmap, text
+        self.update()
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(self.rect()), 14, 14)
+        p.setClipPath(path)
+        p.fillRect(self.rect(), QColor(c("track")))
+        if self.pixmap.isNull():
+            p.setPen(QColor(c("hint")))
+            p.drawText(self.rect(), Qt.AlignCenter, self.text)
+            return
+        s = self.pixmap.size().scaled(self.size(), Qt.KeepAspectRatio)
+        p.drawPixmap(QRect((self.width() - s.width()) // 2, (self.height() - s.height()) // 2, s.width(), s.height()), self.pixmap)

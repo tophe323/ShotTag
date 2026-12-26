@@ -10,7 +10,6 @@ MESSAGES = {
     "Dates": "Dates",
     "Places": "Lieux",
     "People": "Personnes",
-    "Favourites": "Favoris",
     "Journal and undo": "Journal et annulation",
     "File": "Fichier",
     "Now": "Actuel",
@@ -105,7 +104,6 @@ MESSAGES = {
     'Language': 'Langue',
     'Next: {page}  →': 'Suivant : {page}  →',
     'Photos': 'Photos',
-    'Pick a folder. ShotTag reads it and every folder inside it, photos first, and proposes dates, places, people and favourites. Nothing is changed yet.': "Choisissez un dossier. ShotTag le lit avec tous ses sous-dossiers, photos d'abord, et propose dates, lieux, personnes et favoris. Rien n'est encore modifié.",
     'Save': 'Enregistrer',
     'Videos': 'Vidéos',
     'Welcome to {app}': 'Bienvenue dans {app}',
@@ -148,7 +146,6 @@ MESSAGES = {
     'Choose the folder to sort first.': "Choisissez d'abord le dossier à trier.",
     'Choose the folder to sort…': 'Choisir le dossier à trier…',
     'Choose the folder your phone or camera fills, for example Camera Uploads. ShotTag groups its pictures into events and proposes an album folder for each, following your folder pattern. Nothing is moved before the last step.': "Choisissez le dossier que votre téléphone ou votre appareil remplit, par exemple Camera Uploads. ShotTag regroupe ses photos en évènements et propose un dossier d'album pour chacun, selon votre modèle de dossier. Rien n'est déplacé avant la dernière étape.",
-    'Dates, places, people and favourites written into the files of a folder you choose, after you check every proposal.': "Dates, lieux, personnes et favoris écrits dans les fichiers d'un dossier de votre choix, après vérification de chaque proposition.",
     'Decision': 'Décision',
     'Delete': 'Supprimer',
     'Delete (D)': 'Supprimer (D)',
@@ -218,16 +215,13 @@ MESSAGES = {
     'Document': 'Document',
     'Dog': 'Chien',
     'Festival': 'Festival',
-    'Find keywords and text': 'Trouver les mots-clés et le texte',
     'Flowers': 'Fleurs',
     'Food': 'Nourriture',
-    'Keywords': 'Mots-clés',
     'Looking at your pictures…': 'Lecture de vos photos…',
     'Mountains': 'Montagne',
     'No usable NVIDIA graphics card was found, so pictures are read on the processor, much more slowly.': "Aucune carte graphique NVIDIA utilisable n'a été trouvée : les photos sont lues par le processeur, bien plus lentement.",
     'Party': 'Fête',
     'Plane': 'Avion',
-    'Read on the graphics card, on this computer only.': 'Lu par la carte graphique, sur cet ordinateur uniquement.',
     'Sea': 'Mer',
     'Search': 'Recherche',
     'Search…': 'Rechercher…',
@@ -269,45 +263,114 @@ MESSAGES = {
     'Loading the image model…': "Chargement du modèle d'images…",
     'Looking for dates and places…': 'Recherche des dates et des lieux…',
     'No date to propose. Every file has a date that fits its folder\'s name, or no folder name gives a date ("2024-11-05 au 07 - Porto", "Été 2015"...).': 'Aucune date à proposer. Chaque fichier a une date qui correspond au nom de son dossier, ou aucun nom de dossier ne donne de date (« 2024-11-05 au 07 - Porto », « Été 2015 »…).',
-    'No favourite to propose. ShotTag finds favourites only in a Google Takeout export (the .json files Google puts beside each photo). You can also mark favourites while reviewing an album in Sort my pictures.': 'Aucun favori à proposer. ShotTag ne trouve les favoris que dans un export Google Takeout (les fichiers .json que Google place à côté de chaque photo). Vous pouvez aussi marquer des favoris en passant un album en revue dans Trier mes photos.',
-    'No keyword proposed yet. Press Find keywords and text: ShotTag looks at each photo on this computer.': "Aucun mot-clé proposé pour l'instant. Appuyez sur Trouver les mots-clés et le texte : ShotTag regarde chaque photo sur cet ordinateur.",
     'No one to propose yet. Find the faces with the button above, then name a few: ShotTag proposes those people in your other photos.': "Personne à proposer pour l'instant. Trouvez les visages avec le bouton ci-dessus, puis nommez-en quelques-uns : ShotTag propose ces personnes dans vos autres photos.",
     "No place to propose. Every file has a position and a place name, or nothing nearby in time, in a camera's GPS track or in a folder name gives one. Photos still without a position can be sent to the AI with the button above.": "Aucun lieu à proposer. Chaque fichier a une position et un nom de lieu, ou rien ne permet d'en trouver un (une photo proche dans le temps, la trace GPS d'une caméra, un nom de dossier). Les photos encore sans position peuvent être envoyées à l'IA avec le bouton ci-dessus.",
     # --- Photo scores
     "All albums": "Tous les albums",
-    "Anthropic Claude: Haiku scores, Sonnet picks the top": "Anthropic Claude : Haiku note, Sonnet choisit le top",
     "Comparing the best photos…": "Comparaison des meilleures photos…",
-    "Each photo gets up to 25 for technique, composition, people, and emotion and memory. The best ones make the album's top. Accept the scores, then press Write to keep them in the files.": "Chaque photo reçoit jusqu'à 25 points pour la technique, la composition, les personnes, et l'émotion et le souvenir. Les meilleures forment le top de l'album. Acceptez les notes, puis appuyez sur Écrire pour les garder dans les fichiers.",
-    "Engine for photo scores": "Moteur pour noter les photos",
     "Estimated cost: about {usd} US dollars, {most} if every answer were as long as allowed.": "Coût estimé : environ {usd} dollars US, {most} si chaque réponse était aussi longue que permis.",
-    "Every photo here already has its score. Nothing was sent.": "Chaque photo a déjà sa note. Rien n'a été envoyé.",
     "Google Gemini": "Google Gemini",
-    "Highlights": "Meilleures photos",
-    "No score yet. Choose an album above and press Score the photos: its best ones then show here.": "Pas encore de note. Choisissez un album ci-dessus et appuyez sur Noter les photos : les meilleures s'afficheront ici.",
     "Photos of people go to {ai} with their faces visible: the score needs them. Each photo is sent at most {side} pixels wide, without its metadata, its file name or anyone's name. The face recognition data stays on this computer.": "Les photos de personnes partent chez {ai} avec les visages visibles : la note en a besoin. Chaque photo est envoyée en {side} pixels au plus, sans ses métadonnées, sans son nom de fichier ni le nom de personne. Les données de reconnaissance des visages restent sur cet ordinateur.",
-    "Prices checked on {date}. Keys are kept in Windows Credential Manager. Before a photo leaves this computer to find a place, every face on it is covered. Photos sent to be scored keep their faces visible.": "Prix vérifiés le {date}. Les clés sont gardées dans le Gestionnaire d'identification de Windows. Avant qu'une photo quitte cet ordinateur pour trouver un lieu, chaque visage y est couvert. Les photos envoyées pour être notées gardent leurs visages visibles.",
-    "Score the photos…": "Noter les photos…",
     "Scored by {by}.": "Notée par {by}.",
     "Scored by {by}. Place {top} in the album's top, by score.": "Notée par {by}. Place {top} dans le top de l'album, d'après la note.",
     "Scored by {by}. Place {top} in the album's top: {top_by} compared the best photos side by side.": "Notée par {by}. Place {top} dans le top de l'album : {top_by} a comparé les meilleures photos côte à côte.",
-    "Scoring your photos…": "Notation de vos photos…",
     "The comparison failed, so the top follows the scores: {error}": "La comparaison a échoué, le top suit donc les notes : {error}",
     "Then {model} compares each album's best photos ({n} in all) and sets its top.": "Ensuite, {model} compare les meilleures photos de chaque album ({n} au total) et fixe son top.",
     "This computer: free, nothing is sent": "Cet ordinateur : gratuit, rien n'est envoyé",
-    "Top set by the scores of {ai}.": "Top établi d'après les notes de {ai}.",
-    "Top set by {ai}, which compared the album's best photos side by side.": "Top établi par {ai}, qui a comparé les meilleures photos de l'album côte à côte.",
     "Top {n}": "Top {n}",
     "composition": "composition",
     "emotion": "émotion",
     "people": "personnes",
     "technique": "technique",
     "top {n}": "top {n}",
+    # --- The Photos page, the menu and the look
+    'AI for keywords and scores':
+        'IA pour les mots-clés et les notes',
+    'Add a keyword':
+        'Ajouter un mot-clé',
+    'All':
+        'Toutes',
+    'Already in the file: {words}':
+        'Déjà dans le fichier : {words}',
+    'Analyse the photos…':
+        'Analyser les photos…',
+    'Anthropic Claude: Haiku looks, Sonnet picks the top':
+        'Anthropic Claude : Haiku analyse, Sonnet choisit le top',
+    'Appearance':
+        'Apparence',
+    'Approve all':
+        'Tout valider',
+    'Approve and next (Enter)':
+        'Valider et suivante (Entrée)',
+    'Approve the {n} photos (Enter)':
+        'Valider les {n} photos (Entrée)',
+    'Auto':
+        'Auto',
+    'Auto follows Windows.':
+        'Auto suit Windows.',
+    'Click to leave this keyword out, click again to keep it.':
+        'Cliquez pour écarter ce mot-clé, recliquez pour le garder.',
+    'Complete':
+        'Compléter',
+    'Composition':
+        'Composition',
+    'Ctrl or Shift chooses several photos: a mark or a yes then counts for all of them.':
+        'Ctrl ou Maj choisit plusieurs photos : une marque ou une validation compte alors pour toutes.',
+    'Dark':
+        'Sombre',
+    'Emotion':
+        'Émotion',
+    'Every photo here is already done. Nothing was sent.':
+        "Toutes ces photos sont déjà analysées. Rien n'a été envoyé.",
+    'Journal':
+        'Journal',
+    'Keywords, scores, favourites, dates, places and people, written into the files of a folder you choose after you check them.':
+        "Mots-clés, notes, favoris, dates, lieux et personnes, écrits dans les fichiers d'un dossier que vous choisissez, après votre vérification.",
+    'Light':
+        'Clair',
+    'Looking at your photos…':
+        'Analyse de vos photos…',
+    'Mark as':
+        'Marquer comme',
+    'Mark as (dashed: suggested)':
+        'Marquer comme (pointillé : suggéré)',
+    'My photos':
+        'Mes photos',
+    'No photo here yet. Choose a folder first.':
+        "Pas encore de photo ici. Choisissez d'abord un dossier.",
+    'No score yet. Press Analyse the photos: the best ones then show here.':
+        "Pas encore de note. Appuyez sur Analyser les photos : les meilleures s'affichent alors ici.",
+    'Nothing left to review here.':
+        'Plus rien à vérifier ici.',
+    'Organise':
+        'Ranger',
+    'Pick a folder. ShotTag reads it and every folder inside it, photos first, and proposes dates, places and people. The Photos page adds keywords, scores and marks. Nothing is changed yet.':
+        "Choisissez un dossier. ShotTag le lit avec tous ses sous-dossiers, les photos d'abord, et propose dates, lieux et personnes. La page Photos ajoute mots-clés, notes et marques. Rien n'est encore modifié.",
+    'Prices checked on {date}. Keys are kept in Windows Credential Manager. Before a photo leaves this computer to find a place, every face on it is covered. Photos sent for keywords and a score keep their faces visible.':
+        "Prix vérifiés le {date}. Les clés sont gardées dans le Gestionnaire d'identification de Windows. Avant qu'une photo quitte cet ordinateur pour trouver un lieu, chaque visage y est masqué. Les photos envoyées pour les mots-clés et la note gardent leurs visages visibles.",
+    'Read the pictures of this folder for the search':
+        'Lire les photos de ce dossier pour la recherche',
+    'Skip':
+        'Passer',
+    'Sort into albums':
+        'Trier en albums',
+    'Suggested':
+        'Suggéré',
+    'Suggested keywords':
+        'Mots-clés proposés',
+    'Technique':
+        'Technique',
+    'What is on each picture and the text inside it, read on this computer only.':
+        "Ce qu'on voit sur chaque photo et le texte qu'elle contient, lus sur cet ordinateur seulement.",
+    'Write…':
+        'Écrire…',
+    'nobody, not counted':
+        'personne, non compté',
 }
 
 PLURALS = {
     'Send {n} photo to {ai} ({model})?': ('Envoyer {n} photo à {ai} ({model}) ?', 'Envoyer {n} photos à {ai} ({model}) ?'),
     "{n} photo": ("{n} photo", "{n} photos"),
-    "Write {n} accepted change…": ("Écrire {n} modification acceptée…", "Écrire {n} modifications acceptées…"),
     "Write {n} file": ("Écrire {n} fichier", "Écrire {n} fichiers"),
     "{n} file cannot hold these values and will be left alone.":
         ("{n} fichier ne peut pas contenir ces valeurs et ne sera pas modifié.",
@@ -335,8 +398,14 @@ PLURALS = {
     '{n} picture to move.': ('{n} photo à déplacer.', '{n} photos à déplacer.'),
     '{n} to confirm': ('{n} à confirmer', '{n} à confirmer'),
     '{n} picture for “{q}”. Double-click one to see it in its folder.': ('{n} photo pour « {q} ». Double-cliquez sur une photo pour la voir dans son dossier.', '{n} photos pour « {q} ». Double-cliquez sur une photo pour la voir dans son dossier.'),
-    "{n} photo already scored: not scored again.": ("{n} photo déjà notée : elle ne le sera pas à nouveau.", "{n} photos déjà notées : elles ne le seront pas à nouveau."),
-    "Send {n} photo to {ai} ({model}) to be scored?": ("Envoyer {n} photo à {ai} ({model}) pour la noter ?", "Envoyer {n} photos à {ai} ({model}) pour les noter ?"),
-    "{n} photo could not be scored: {error}": ("{n} photo n'a pas pu être notée : {error}", "{n} photos n'ont pas pu être notées : {error}"),
-    "{n} photo scored.": ("{n} photo notée.", "{n} photos notées."),
+    'Send {n} photo to {ai} ({model}) for keywords, a score and suggested marks?':
+        ('Envoyer {n} photo à {ai} ({model}) pour des mots-clés, une note et des marques suggérées ?', 'Envoyer {n} photos à {ai} ({model}) pour des mots-clés, une note et des marques suggérées ?'),
+    'Write {n} file…':
+        ('Écrire {n} fichier…', 'Écrire {n} fichiers…'),
+    '{n} photo already done: not sent again.':
+        ('{n} photo déjà analysée : elle ne sera pas renvoyée.', '{n} photos déjà analysées : elles ne seront pas renvoyées.'),
+    '{n} photo could not be done: {error}':
+        ("{n} photo n'a pas pu être analysée : {error}", "{n} photos n'ont pas pu être analysées : {error}"),
+    '{n} photo done.':
+        ('{n} photo analysée.', '{n} photos analysées.'),
 }

@@ -1,12 +1,13 @@
 """Fixed rules of the tool. Not user settings."""
 from pathlib import Path
 APP = "ShotTag"
-VERSION = "0.4.1"
+VERSION = "0.5.0"
 
 # ShotTag's mark in each file it writes (XMP-shottag:Done): the analyses the file has been through,
 # each with a number raised when that analysis changes enough to be worth running again on files
 # an older build already went through. "seen-1" in a file: keywords for what is seen, first kind.
-MARKS = {"dates": 1, "places": 1, "seen": 1, "score": 1}
+# "score-2": keywords, score and suggested marks in one look ("score-1" was the score alone).
+MARKS = {"dates": 1, "places": 1, "seen": 1, "score": 2}
 EXIFTOOL_CONFIG = Path(__file__).resolve().parent / "data" / "exiftool.config"
 
 PHOTO_EXT = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".heic", ".heif", ".webp", ".dng", ".cr2", ".cr3",

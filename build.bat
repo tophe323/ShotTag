@@ -13,6 +13,7 @@ cd /d "%~dp0"
   --add-data "vendor\tags\vision_model_fp16.onnx;vendor\tags" --add-data "vendor\tags\text_model_fp16.onnx;vendor\tags" ^
   --add-data "vendor\tags\tokenizer.json;vendor\tags" --add-data "vendor\tags\preprocessor_config.json;vendor\tags" ^
   --collect-all tokenizers --collect-submodules winrt --add-data "shottag\data\place_names.tsv;shottag\data" --add-data "shottag\data\exiftool.config;shottag\data" ^
+  --add-data "shottag\data\arrow.png;shottag\data" --add-data "shottag\data\check.png;shottag\data" ^
   --collect-all onnxruntime --collect-binaries nvidia --collect-data babel ^
   --icon "assets\shottag.ico" --add-data "assets\shottag.ico;assets" --add-data "LICENSE;." --add-data "THIRD_PARTY_NOTICES.md;." ^
   --exclude-module PySide6.QtWebEngineCore --exclude-module PySide6.QtQml --exclude-module PySide6.QtQuick ^

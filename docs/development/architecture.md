@@ -27,8 +27,8 @@ flowchart LR
     places --> geocode["geocode"]
     people --> faces["faces"]
     ai --> faces
-    ui --> scoreui["scoreui"]
-    scoreui --> score["score"]
+    ui --> photosui["photosui"]
+    photosui --> score["score"]
     score --> ai
     score --> faces
     score --> tagger["tagger"]
@@ -40,8 +40,9 @@ flowchart LR
 
 | Module | Job |
 | --- | --- |
-| `ui.py` | The window, laid out as ClipShrink's: a dark left pane with its steps (find photos, dates, places, people, favourites, keywords, highlights, journal and undo), Settings at its foot, a welcome page, and the dry run dialog. |
-| `theme.py` | The look shared with ClipShrink: its stylesheet and light palette copied unchanged, the same colours on the widgets only ShotTag uses, status pills, table setup. When ClipShrink's look changes, copy its `STYLE` and `apply_theme` here. |
+| `ui.py` | The window: a dark menu (folder, photos, dates, places, people, albums, journal, settings), the start page, the review tables, Settings, and the dry run dialog. |
+| `theme.py` | The only place for a colour. The ORB look, light and dark: palettes, stylesheet, `apply_theme`, status pills, table setup. |
+| `widgets.py` | Small parts drawn by ShotTag: outline icons, menu entries, segments, mark tiles, score bars. |
 | `scan.py` | Walks a folder and its subfolders, photos first, and reads date, position, rating, people and face regions in batches of 250 files. A sidecar beside a file counts as part of it. Reads GoPro and DJI GPS tracks of videos that have no position in their tags. |
 | `exif.py` | One ExifTool process kept open (`-stay_open`). A write that ExifTool only partly did counts as failed. |
 | `folderdate.py` | Dates and place text out of folder names, in French, English, Dutch, Spanish, German and Italian. |
@@ -52,7 +53,7 @@ flowchart LR
 | `people.py` | The face index (`faces.sqlite`), groups of unnamed faces, and proposals for named people. |
 | `ai.py` | The scenery question to Gemini or Claude: prices, cost estimate, the approval it needs, the image that is sent (faces covered, no metadata). |
 | `score.py` | Photo scores: the question, the score's arithmetic, which folder is an album, the cost of both steps, the calls to Claude and Gemini, the comparison that sets the top, and the engine on this computer. |
-| `scoreui.py` | The Highlights step: the album's top 5 or 10, the question before anything is sent, the scores to review. |
+| `photosui.py` | The Photos page: the grid, the photo chosen with its keywords, score and marks, the question before anything is sent, and the analysis run. |
 | `takeout.py` | Finds each file's Google Takeout JSON despite Takeout's name quirks and turns it into proposals. |
 | `writer.py` | Dry run (`plan`), write with read-back and journal (`apply`), and `undo`. |
 | `journal.py` | SQLite journal: each file's old values, hashes before and after, the sidecar's old bytes, or for an in-file write only the byte range that changed (no copy of the file). After each batch, the folder's batches are copied to `.shottag/journal.sqlite` beside the photos. |
