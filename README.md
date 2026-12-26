@@ -23,7 +23,8 @@ have seen the list and said yes.
   Before anything is sent you see the number of photos and the estimated cost, and you say yes.
   Faces are covered with a grey box and all metadata removed before a photo leaves your computer.
 - **People**: faces are found and compared on your computer, on an NVIDIA graphics card when there
-  is one. Name a face once, and ShotTag proposes that person everywhere else.
+  is one. Name a face once, and ShotTag proposes that person everywhere else. A face can join someone
+  already named without typing the name again, or be ignored for good (and brought back).
   The face model scores 99.5% on the standard LFW test at the setting ShotTag uses.
 - **Google Takeout**: if the folder is a Takeout export, the JSON file beside each photo gives
   people, date and position. Its favourites show as suggestions on the Photos page.
@@ -121,10 +122,18 @@ as it was, checked by hash.
 
 The interface is in French, English and Dutch.
 
+If a file cannot be read, ShotTag reads the others and says which one was left out. What it did and what
+went wrong is in `%LOCALAPPDATA%\ShotTag\logs` (Settings, Open the log folder). The log stays on your
+computer and names your files, so look before you attach it to an issue.
+
 ## Install
 
 Download `ShotTag-Setup.exe` from the [releases](https://github.com/tophe323/ShotTag/releases).
 It installs for your Windows account only, no administrator password.
+
+## Sponsor this project
+
+* [ko-fi.com/tophe323](https://ko-fi.com/tophe323)
 
 ## For developers
 

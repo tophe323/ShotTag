@@ -1,10 +1,12 @@
 """Walks a folder and its subfolders, lists every photo and video, photos first, and reads
 their date, position, favourite star and people with ExifTool. An XMP sidecar beside a file
 (photo.jpg.xmp) counts as part of that file: its values win."""
-import datetime as dt, os, re
+import datetime as dt, logging, os, re, time
 from dataclasses import dataclass, field
 from pathlib import Path
 from . import config, exif
+
+log = logging.getLogger("shottag")
 
 
 @dataclass
@@ -218,8 +220,11 @@ def has_track(item):
     return bool(TRACK_NAMES.match(item.path.name)) or any(w in item.camera.lower() for w in ("gopro", "dji"))
 
 
-def read_items(paths, root, et, tracks=True):
-    """Items for these paths, with their metadata read in one ExifTool call (and one for sidecars)."""
+def read_items(paths, root, et, tracks=True, unread=None, cancelled=lambda: False, step=None):
+    """Items for these paths, with their metadata read in one ExifTool call (and one for sidecars). A
+    file ExifTool cannot read is left out, since what it holds is not known, and added to unread
+    ({path: error}). step(n) is called when n of them are done, cancelled() asked, between two videos
+    read whole."""
     root = Path(root)
     items = []
     for p in paths:
@@ -231,7 +236,9 @@ def read_items(paths, root, et, tracks=True):
     by = {os.path.normcase(str(i.path)): i for i in items}
     tags = config.READ_TAGS
     # -fast, not -fast2: phones and action cameras put the date and position after the video data
-    for m in et.read([i.path for i in items], tags, extra=("-fast", "-api", "QuickTimeUTC", "-api", "LargeFileSupport=1")):
+    found, lost = et.read_what_it_can([i.path for i in items], tags,
+                                      ("-fast", "-api", "QuickTimeUTC", "-api", "LargeFileSupport=1"))
+    for m in found:
         it = by.get(os.path.normcase(str(Path(m.get("SourceFile", "")))))
         if it:
             apply_meta(it, m)
@@ -240,19 +247,19 @@ def read_items(paths, root, et, tracks=True):
     vids = [i for i in items if tracks and i.kind == "video" and not i.gps
             and i.path.suffix.lower() in config.VIDEO_WRITABLE and has_track(i)]
     if vids:
-        track_args = (["GPSLatitude", "GPSLongitude"], ("-ee3", "-G3", "-a", "-api", "LargeFileSupport=1"))
-        try:
-            found = et.read([i.path for i in vids], *track_args)
-        except exif.ExifToolError:
-            # ExifTool can fail on one video's track (seen on a DJI Avata 2 clip): one at a time,
-            # skipping the one it cannot read, so the rest of the scan goes on
-            found = []
-            for v in vids:
-                try:
-                    found += et.read([v.path], *track_args)
-                except exif.ExifToolError as e:
-                    v.error = f"track not readable: {e}"[:300]
-                    et.kill()
+        # ExifTool can fail on one video's track (seen on a DJI Avata 2 clip): that one goes without
+        # One at a time: each can take a minute
+        found = []
+        for n, v in enumerate(vids, 1):
+            if cancelled():
+                break
+            got, bad = et.read_what_it_can([v.path], ["GPSLatitude", "GPSLongitude"],
+                                           ("-ee3", "-G3", "-a", "-api", "LargeFileSupport=1"))
+            found += got
+            for e in bad.values():
+                v.error = f"track not readable: {e}"[:300]
+            if step:
+                step(len(items) - len(vids) + n)
         for m in found:
             it = by.get(os.path.normcase(str(Path(m.get("SourceFile", "")))))
             lat = next((v for k, v in m.items() if k.endswith("GPSLatitude") and isinstance(v, (int, float))), None)
@@ -260,18 +267,23 @@ def read_items(paths, root, et, tracks=True):
             if it and lat is not None and lon is not None and (lat, lon) != (0, 0):
                 it.track_gps = (float(lat), float(lon))
     cars = [i.sidecar for i in items if i.sidecar.exists()]
-    for m in et.read(cars, tags):
+    found, bad = et.read_what_it_can(cars, tags)
+    lost.update({p[: -len(config.SIDECAR_SUFFIX)]: e for p, e in bad.items()})
+    for m in found:
         src = str(Path(m.get("SourceFile", "")))
         it = by.get(os.path.normcase(src[: -len(config.SIDECAR_SUFFIX)]))
         if it:
             apply_meta(it, m)
-    return items
+    if unread is not None:
+        unread.update(lost)
+    return [i for i in items if str(i.path) not in lost]
 
 
-def scan(root, progress=None, cancelled=lambda: False, et=None, tracks=True):
+def scan(root, progress=None, cancelled=lambda: False, et=None, tracks=True, unread=None):
     """Every media file under root as Items, photos first. tracks=False skips reading GoPro and
     drone videos in full for their GPS track (sorting does not need it, and it is slow)."""
     paths = list_media(root)
+    log.info("Reading %d files in %s", len(paths), root)
     own = et is None
     et = et or exif.ExifTool()
     out = []
@@ -279,16 +291,20 @@ def scan(root, progress=None, cancelled=lambda: False, et=None, tracks=True):
         for i in range(0, len(paths), config.SCAN_CHUNK):
             if cancelled():
                 break
-            out += read_items(paths[i:i + config.SCAN_CHUNK], root, et, tracks)
+            t = time.monotonic()
+            out += read_items(paths[i:i + config.SCAN_CHUNK], root, et, tracks, unread, cancelled,
+                              progress and (lambda n, i=i: progress(i + n, len(paths))))
+            done = min(i + config.SCAN_CHUNK, len(paths))
+            log.info("Read %d of %d (%.1f s)", done, len(paths), time.monotonic() - t)
             if progress:
-                progress(len(out), len(paths))
+                progress(done, len(paths))
     finally:
         if own:
             et.close()
     return out
 
 
-def scan_folders(folders, progress=None, cancelled=lambda: False, et=None):
+def scan_folders(folders, progress=None, cancelled=lambda: False, et=None, unread=None):
     """Several folders (albums just made), each read with its parent as the root, so the album's
     own name counts as a folder name for its date."""
     jobs = [(p, Path(f).parent) for f in folders for p in list_media(f)]
@@ -304,9 +320,9 @@ def scan_folders(folders, progress=None, cancelled=lambda: False, et=None):
             for p, r in chunk:
                 by_root.setdefault(r, []).append(p)
             for r, paths in by_root.items():
-                out += read_items(paths, r, et)
+                out += read_items(paths, r, et, unread=unread, cancelled=cancelled)
             if progress:
-                progress(len(out), len(jobs))
+                progress(min(i + config.SCAN_CHUNK, len(jobs)), len(jobs))
     finally:
         if own:
             et.close()

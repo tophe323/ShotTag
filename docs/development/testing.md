@@ -17,6 +17,8 @@ and prints `CHECK PASSED` or `CHECK FAILED`.
 | `test_folder_names.py` | 59 real-style folder names, 18 of them bad ones (camera folders, screen sizes, future years). |
 | `test_dates_end_to_end.py` | Scan, date proposals, sidecar, read back, undo. |
 | `test_faces.py` | LFW verification ≥ 99% on the GPU at the app's threshold; naming one face finds the others; regions on a rotated photo; no network while reading faces. |
+| `test_face_choices.py` | Ignoring faces, linking one to someone already named, and these answers surviving a written photo. |
+| `test_reading_trouble.py` | ExifTool stopping during a read, long jobs that fail, the error log, and tests never touching the user's own data folder. |
 | `test_places.py` | Towns from folder names; neighbours in time; no connection before the cost is accepted, with the network blocked; faces covered and metadata removed before sending; keys in Credential Manager. |
 | `test_videos.py` | Each video kind: position read back by ExifTool and by a box reader in `tests/helpers`, samples unchanged, or "not possible" by name. |
 | `test_keywords_places.py` | Names added as keywords next to the ones already there (IPTC, XMP, Lightroom hierarchy only when used); city, province, country and code from the position, offline, with borders deciding the country (Datça is in Türkiye though Kos is nearer); place text already there never replaced; values read back by ExifTool and Exiv2; undo by hash; the Lightroom reference file in `tests/real_samples` reads with its 3 people and its place. |

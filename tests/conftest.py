@@ -14,6 +14,7 @@ def own_data_folder(tmp_path, monkeypatch):
     d = tmp_path / "appdata"
     d.mkdir()
     monkeypatch.setenv("SHOTTAG_DATA", str(d))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "localappdata"))      # where the chosen data folder is written down
     return d
 
 

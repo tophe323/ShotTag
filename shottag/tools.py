@@ -34,8 +34,13 @@ def _local():
 
 
 def _pointer():
-    """Where the chosen data folder is written down: the one file ShotTag keeps in %LOCALAPPDATA%."""
+    """Where the chosen data folder is written down. Only this and the error log stay in %LOCALAPPDATA%."""
     return _local() / "location.json"
+
+
+def logs():
+    """The error log's folder. Always on this computer: a data folder may be in a cloud."""
+    return _local() / "logs"
 
 
 def data_folder_chosen():
@@ -81,7 +86,7 @@ def move_data_folder(new):
     if old.resolve() != new.resolve():
         moved = []
         for src in sorted(old.rglob("*")):
-            if not src.is_file() or src == _pointer():
+            if not src.is_file() or src == _pointer() or logs() in src.parents:
                 continue
             dst = new / src.relative_to(old)
             if dst.exists():
@@ -95,6 +100,8 @@ def move_data_folder(new):
             moved.append(dst)
         for dst in moved:
             (old / dst.relative_to(new)).unlink()
+    if os.environ.get("SHOTTAG_DATA"):      # a test's folder: never written down as the user's
+        return new
     _pointer().parent.mkdir(parents=True, exist_ok=True)
     _pointer().write_text(json.dumps({"data_folder": str(new)}, ensure_ascii=False), encoding="utf-8")
     return new

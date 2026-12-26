@@ -186,4 +186,6 @@ def test_a_coffee_opens_ko_fi_as_in_clipshrink(window, monkeypatch):
     monkeypatch.setattr(QDesktopServices, "openUrl", lambda u: opened.append(u.toString()))
     window.settings_page.coffee.click()
     window.coffee_row.click()
-    assert opened == ["https://ko-fi.com/tophe323"] * 2
+    assert "Sponsor this project" in window.settings_page.coffee_text.text()
+    window.settings_page.coffee_text.linkActivated.emit("https://ko-fi.com/tophe323")
+    assert opened == ["https://ko-fi.com/tophe323"] * 3

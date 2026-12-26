@@ -29,13 +29,13 @@ class Done:
 class Flow:
     def __init__(self, source, root, layout, et=None, gz=None):
         self.source, self.root, self.layout, self.et, self.gz = Path(source), Path(root), layout, et, gz
-        self.items, self.plan = [], None
+        self.items, self.plan, self.unread = [], None, {}
         self.suggestions = {"screenshots": [], "memes": [], "received": [], "quality": [], "novalue": []}
         self.screenshots_folder = self.memes_folder = None
 
     def read(self, progress=None, cancelled=lambda: False, model=None):
         """Reads the camera folder and proposes albums. Touches nothing."""
-        self.items = scan.scan(self.source, progress, cancelled, et=self.et, tracks=False)
+        self.items = scan.scan(self.source, progress, cancelled, et=self.et, tracks=False, unread=self.unread)
         self.add_known_faces()
         self.plan = sorting.plan(self.items, self.layout, self.root, self.gz)
         from . import suggest

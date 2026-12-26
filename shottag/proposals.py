@@ -65,6 +65,7 @@ WHY = {
     "scenery": N_("Recognised from the scenery by {ai}: {place}."),
     "takeout": N_("From Google Takeout ({file})."),
     "face": N_("Face matches {name} ({score} %)."),
+    "face_named": N_("You named this face {name}."),
     "address": N_("Looked up offline from the position in the file."),
     "seen": N_("Seen in the picture, on this computer."),
     "score": N_("Scored by {by}."),

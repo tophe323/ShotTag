@@ -6,6 +6,8 @@ import numpy as np
 from pathlib import Path
 from . import faces as F, proposals as P, tools
 
+SAME_FACE = 0.6         # the same face of the same photo, read again after the file changed
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS faces (
   id INTEGER PRIMARY KEY, path TEXT, stamp TEXT, x REAL, y REAL, w REAL, h REAL, score REAL,
@@ -13,6 +15,7 @@ CREATE TABLE IF NOT EXISTS faces (
 CREATE INDEX IF NOT EXISTS faces_path ON faces(path);
 CREATE TABLE IF NOT EXISTS done (path TEXT PRIMARY KEY, stamp TEXT, n INTEGER);
 CREATE TABLE IF NOT EXISTS not_person (face INTEGER, name TEXT, PRIMARY KEY (face, name));
+CREATE TABLE IF NOT EXISTS ignored (face INTEGER PRIMARY KEY);
 """
 
 
@@ -45,23 +48,49 @@ class FaceIndex:
                 img = F.load_image(it.path)
                 dets, embs = model.faces_in(img)
             except Exception:
+                if self.db.execute("SELECT 1 FROM faces WHERE path=?", (str(it.path),)).fetchone():
+                    continue                # not readable just now: its faces and your answers stay
                 dets, embs = [], []
             st = stamp(it.path)
+            before = self._answers_of(str(it.path))
             self.db.execute("BEGIN")
+            for table in ("not_person", "ignored"):         # numbers are used again: no answer may stay behind
+                self.db.execute(f"DELETE FROM {table} WHERE face IN (SELECT id FROM faces WHERE path=?)", (str(it.path),))
             self.db.execute("DELETE FROM faces WHERE path=?", (str(it.path),))
             for (box, score, _k), e in zip(dets, embs):
                 r = F.region_of(box, img.size)
+                known = self._same_face(before, e)
                 name = _existing_name(it, r)
-                self.db.execute("INSERT INTO faces (path, stamp, x, y, w, h, score, emb, name, img_w, img_h) "
+                name = known["name"] if known and (not name or name in known["no"]) else name
+                new = self.db.execute("INSERT INTO faces (path, stamp, x, y, w, h, score, emb, name, img_w, img_h) "
                                 "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                                 (str(it.path), st, r["x"], r["y"], r["w"], r["h"], score,
-                                 np.asarray(e, np.float32).tobytes(), name, img.size[0], img.size[1]))
+                                 np.asarray(e, np.float32).tobytes(), name, img.size[0], img.size[1])).lastrowid
+                if known:
+                    self.db.executemany("INSERT INTO not_person VALUES (?,?)", [(new, n) for n in known["no"]])
+                    if known["ignored"] and not name:
+                        self.db.execute("INSERT INTO ignored VALUES (?)", (new,))
                 added += 1
             self.db.execute("INSERT OR REPLACE INTO done VALUES (?,?,?)", (str(it.path), st, len(dets)))
             self.db.execute("COMMIT")
             if progress:
                 progress(n + 1, len(todo))
         return added
+
+    def _answers_of(self, path):
+        """What you said about each face of a photo: its name, who it is not, whether it is ignored."""
+        no, ignored = self.rejected(), self.ignored()
+        return [dict(emb=np.frombuffer(e, np.float32), name=n, no=no.get(i, set()), ignored=i in ignored)
+                for i, e, n in self.db.execute("SELECT id, emb, name FROM faces WHERE path=?", (path,))]
+
+    @staticmethod
+    def _same_face(before, emb):
+        """Takes the answers of this very face out of before, or None for a new face."""
+        best = max(before, key=lambda b: float(b["emb"] @ emb), default=None)
+        if best is None or float(best["emb"] @ emb) < SAME_FACE:
+            return None
+        before[:] = [b for b in before if b is not best]
+        return best
 
     def all(self):
         rows = self.db.execute("SELECT id, path, x, y, w, h, score, emb, name FROM faces ORDER BY id").fetchall()
@@ -74,6 +103,25 @@ class FaceIndex:
         self.db.executemany("UPDATE faces SET name=? WHERE id=?", [(name or None, i) for i in face_ids])
         if name:      # naming a face yourself overrides an earlier "not this person"
             self.db.executemany("DELETE FROM not_person WHERE face=? AND name=?", [(i, name) for i in face_ids])
+            self.db.executemany("DELETE FROM ignored WHERE face=?", [(i,) for i in face_ids])
+
+    def ignored(self):
+        """The faces you ignored yourself."""
+        return {r[0] for r in self.db.execute("SELECT face FROM ignored")}
+
+    def ignore(self, face_ids):
+        """Someone you do not want to name: out of the list, with the faces like it, and nobody's proposal."""
+        self.db.executemany("UPDATE faces SET name=NULL WHERE id=?", [(i,) for i in face_ids])
+        self.db.executemany("INSERT OR IGNORE INTO ignored VALUES (?)", [(i,) for i in face_ids])
+
+    def stop_ignoring(self, face_ids):
+        """Back in the list, with the ignored faces like these."""
+        meta, embs = self.all()
+        of = {m["id"]: e for m, e in zip(meta, embs)}
+        back = [of[i] for i in face_ids if i in of]
+        gone = [i for i in self.ignored() if i in face_ids or i not in of or
+                back and float((np.stack(back) @ of[i]).max()) >= F.MATCH]
+        self.db.executemany("DELETE FROM ignored WHERE face=?", [(i,) for i in gone])
 
     def not_this_person(self, face_ids, name):
         """These faces are not this person: a face named so loses the name, and none of them is
@@ -100,11 +148,11 @@ class FaceIndex:
             return out
         ref = embs[named]
         others = [i for i, m in enumerate(meta) if m["name"] and m["name"] != name]
-        no = self.rejected()
+        no, ignored = self.rejected(), self.ignored()
         for i, m in enumerate(meta):
             if m["name"] == name:
                 out.append(dict(m, named=True, score=1.0))
-            elif not m["name"] and name not in no.get(m["id"], ()):
+            elif not m["name"] and m["id"] not in ignored and name not in no.get(m["id"], ()):
                 s = float((ref @ embs[i]).max())
                 if s >= F.MATCH and (not others or s >= float((embs[others] @ embs[i]).max())):
                     out.append(dict(m, named=False, score=s))
@@ -114,10 +162,21 @@ class FaceIndex:
     def names(self):
         return [r[0] for r in self.db.execute("SELECT DISTINCT name FROM faces WHERE name IS NOT NULL ORDER BY name")]
 
-    def unknown_groups(self, limit=None):
-        """Unnamed faces grouped by likeness, biggest group first: [[face meta, ...], ...]."""
+    def unknown_groups(self, limit=None, ignored=False):
+        """Unnamed faces grouped by likeness, biggest group first: [[face meta, ...], ...]. Faces you
+        ignored, and the ones more like them than like anyone named, are left out; ignored=True gives
+        only those."""
         meta, embs = self.all()
         idx = [i for i, m in enumerate(meta) if not m["name"]]
+        mine = self.ignored()
+        rows = [i for i in idx if meta[i]["id"] in mine]
+        out = set(rows)
+        if rows:
+            like = (embs[idx] @ embs[rows].T).max(1)
+            named = [i for i, m in enumerate(meta) if m["name"]]
+            other = (embs[idx] @ embs[named].T).max(1) if named else np.full(len(idx), -1.0)
+            out |= {i for i, a, b in zip(idx, like, other) if a >= F.MATCH and a > b}
+        idx = [i for i in idx if (i in out) == ignored]
         idx.sort(key=lambda i: -meta[i]["score"])
         cents, groups = [], []
         for i in idx:
@@ -147,7 +206,8 @@ def _existing_name(item, r):
 
 
 def propose(index, items):
-    """Region proposals for every unnamed face that matches a named one."""
+    """Region proposals for every face you named whose photo does not say so yet, and for every
+    unnamed face that matches a named one."""
     meta, embs = index.all()
     if not meta:
         return []
@@ -157,26 +217,27 @@ def propose(index, items):
     ref = embs[named]
     ref_names = [meta[i]["name"] for i in named]
     by_path = {str(i.path): i for i in items}
-    no = index.rejected() if hasattr(index, "rejected") else {}
+    no, ignored = index.rejected(), index.ignored()
     out = []
     for i, m in enumerate(meta):
-        if m["name"]:
+        name, score = m["name"], 1.0
+        if m["id"] in ignored:
             continue
-        sims = ref @ embs[i]
-        best = {}
-        for s, n in zip(sims, ref_names):
-            if n not in no.get(m["id"], ()):        # you said this face is not them
-                best[n] = max(best.get(n, -1), float(s))
-        if not best:
-            continue
-        name, score = max(best.items(), key=lambda kv: kv[1])
-        if score < F.MATCH:
-            continue
+        if not name:
+            best = {}
+            for s, n in zip(ref @ embs[i], ref_names):
+                if n not in no.get(m["id"], ()):        # you said this face is not them
+                    best[n] = max(best.get(n, -1), float(s))
+            if not best:
+                continue
+            name, score = max(best.items(), key=lambda kv: kv[1])
+            if score < F.MATCH:
+                continue
         it = by_path.get(m["path"])
         if it and (name in it.people or any(r.get("name") == name for r in it.regions)):
             continue
         region = F.to_stored(dict(name=name, x=m["x"], y=m["y"], w=m["w"], h=m["h"]), it.orientation if it else 1)
-        out.append(P.Proposal(m["path"], P.REGIONS, region, None, "face",
+        out.append(P.Proposal(m["path"], P.REGIONS, region, None, "face_named" if m["name"] else "face",
                               dict(name=name, score=int(round(score * 100))), group=str(Path(m["path"]).parent),
                               person=name))
     # one proposal per person per photo: the best face

@@ -1,5 +1,6 @@
 """The parts of the ORB look that Qt does not have: the menu's rows and groups, the Auto / Light / Dark
 switch, keyword chips, the marks, the score. Each paints with theme.c(), so it follows the look."""
+import functools
 from PySide6.QtCore import QByteArray, QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
@@ -298,6 +299,20 @@ class Picture(QWidget):
             return
         s = self.pixmap.size().scaled(self.size(), Qt.KeepAspectRatio)
         p.drawPixmap(QRect((self.width() - s.width()) // 2, (self.height() - s.height()) // 2, s.width(), s.height()), self.pixmap)
+
+
+def closes_busy(job):
+    """A long job that fails never leaves its mask on the window: closed first, then the error goes on."""
+    @functools.wraps(job)
+    def run(*a, **k):
+        before = Busy.now
+        try:
+            return job(*a, **k)
+        except BaseException:
+            if Busy.now is not None and Busy.now is not before:
+                Busy.now.close()
+            raise
+    return run
 
 
 class Busy(QDialog):

@@ -376,7 +376,7 @@ MESSAGES = {
     'Documents': 'Documents',
     'Estimated from the file numbers: {files}.': "Estimée d'après les numéros de fichiers : {files}.",
     'Folders where nearly everything is worth deleting': 'Dossiers où presque tout est à supprimer',
-    'Like {app}? You can support it with a coffee on Ko-fi.': 'Vous aimez {app} ? Vous pouvez le soutenir avec un café sur Ko-fi.',
+    'Sponsor this project: {link}': 'Soutenir ce projet : {link}',
     'Memes, forwarded pictures and greeting cards.': 'Mèmes, images transférées et cartes de vœux.',
     'Moving to the Recycle Bin…': 'Envoi à la Corbeille…',
     'Near-duplicates': 'Quasi-doublons',
@@ -399,10 +399,27 @@ MESSAGES = {
     'Worth deleting': 'À supprimer',
     'Writing stopped: {error}': "L'écriture s'est arrêtée : {error}",
     'Skipped: the file was deleted or moved meanwhile.': 'Passé : le fichier a été supprimé ou déplacé entre-temps.',
+    'You named this face {name}.': 'Vous avez nommé ce visage {name}.',
+    'Something went wrong, and this step stopped.': "Un problème est survenu et cette étape s'est arrêtée.",
+    'The error log has the details.': "Le journal d'erreurs contient les détails.",
+    'Open the log folder': 'Ouvrir le dossier du journal',
+    'Which ones?': 'Lesquels ?',
+    'Reading the folder again is often enough. The error log has the details.': "Relire le dossier suffit souvent. Le journal d'erreurs contient les détails.",
+    'Something went wrong? The error log says what ShotTag was doing. It stays on this computer and names your files, so look before you share it.': "Un problème ? Le journal d'erreurs dit ce que ShotTag faisait. Il reste sur cet ordinateur et nomme vos fichiers : relisez-le avant de le partager.",
+    'Link to someone': "Relier à quelqu'un",
+    'Choose someone you already named': 'Choisissez une personne déjà nommée',
+    'Ignore': 'Ignorer',
+    'Stop ignoring': 'Ne plus ignorer',
+    'Ignored ({n})': 'Ignorés ({n})',
+    'For a face you do not want to name: it is proposed no more.': "Pour un visage que vous ne voulez pas nommer : il n'est plus proposé.",
+    'Faces you ignored. Name one, or take it back into the list.': 'Visages ignorés. Nommez-en un ou remettez-le dans la liste.',
+    'Nobody is named yet': "Personne n'est encore nommé",
 }
 
 
 PLURALS = {
+    '{n} file could not be read and is left out: nothing is proposed for it.':
+        ("{n} fichier n'a pas pu être lu et est laissé de côté : rien n'est proposé pour lui.", "{n} fichiers n'ont pas pu être lus et sont laissés de côté : rien n'est proposé pour eux."),
     'Send {n} photo to {ai} ({model})?': ('Envoyer {n} photo à {ai} ({model}) ?', 'Envoyer {n} photos à {ai} ({model}) ?'),
     "{n} photo": ("{n} photo", "{n} photos"),
     "Write {n} file": ("Écrire {n} fichier", "Écrire {n} fichiers"),

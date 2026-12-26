@@ -177,7 +177,7 @@ def apply_theme(app, mode="auto"):
                       (QPalette.AlternateBase, "page"), (QPalette.Text, "text"), (QPalette.Button, "button"),
                       (QPalette.ButtonText, "text"), (QPalette.ToolTipBase, "menu"), (QPalette.ToolTipText, "text"),
                       (QPalette.Highlight, "selected"), (QPalette.HighlightedText, "text"),
-                      (QPalette.PlaceholderText, "hint")):
+                      (QPalette.PlaceholderText, "hint"), (QPalette.Link, "accent")):
         pal.setColor(role, QColor(c(key)))
     app.setPalette(pal)
 

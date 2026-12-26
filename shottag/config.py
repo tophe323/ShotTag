@@ -1,7 +1,7 @@
 """Fixed rules of the tool. Not user settings."""
 from pathlib import Path
 APP = "ShotTag"
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 
 # ShotTag's mark in each file it writes (XMP-shottag:Done): the analyses the file has been through,
 # each with a number raised when that analysis changes enough to be worth running again on files
@@ -52,4 +52,4 @@ READ_TAGS = ["EXIF:DateTimeOriginal", "EXIF:CreateDate", "XMP-exif:DateTimeOrigi
 KOFI_URL = "https://ko-fi.com/tophe323"
 # Formats where ShotTag also writes the old IPTC block (keywords, place text), as Lightroom does
 IPTC_EXT = {".jpg", ".jpeg", ".tif", ".tiff"}
-SCAN_CHUNK = 250
+SCAN_CHUNK = 50          # files per ExifTool call: the count on screen moves, Stop answers, a crash costs little

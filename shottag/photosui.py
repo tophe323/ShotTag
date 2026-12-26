@@ -14,7 +14,8 @@ from .i18n import N_, ntr, tr
 from .sortui import ROLE_KEYS
 from .theme import c
 from .ui import result_text, why_text
-from .widgets import Busy, Flow, MarkTile, Picture, ScoreView, Segments, draw_icon, font, rounded
+from .errors import log
+from .widgets import Busy, Flow, MarkTile, Picture, ScoreView, Segments, draw_icon, font, rounded, closes_busy
 
 ENGINE_NAMES = {"claude": N_("Anthropic Claude: Haiku looks, Sonnet picks the top"),
                 "gemini": N_("Google Gemini"), "local": N_("This computer: free, nothing is sent")}
@@ -294,6 +295,7 @@ class PhotosPage(QWidget):
         """Photos the AI scored before it was asked what kind of picture they are."""
         return {p for p in self._items if self.score_of(p) and self.score_of(p).get("kind") is None}
 
+    @closes_busy
     def find_twins(self):
         """Groups of near-identical photos, by comparing only those taken moments apart. On this computer."""
         from concurrent.futures import ThreadPoolExecutor
@@ -978,6 +980,7 @@ def ask_done(win, text):
     return {skip: "skip", again: "again"}.get(box.clickedButton())
 
 
+@closes_busy
 def run(win, page, confirm=None, transport=None, compare=None, choose=None, again=False):
     """Looks at the photos of the chosen album (or of all of them), after a yes when something is sent.
     Keywords and scores become proposals. Returns how many photos were done, or None when nothing
@@ -1032,6 +1035,7 @@ def run(win, page, confirm=None, transport=None, compare=None, choose=None, agai
         if not (confirm(text) if confirm else QMessageBox.question(win, tr("Photos"), text) == QMessageBox.Yes):
             return None
         yes = {k: ai.approve(e) for k, e in yes.items()}
+    log.info("Analysing %d photos with %s", n, model)
     dlg = Busy(tr("Looking at your photos…"), tr("Stop"), 0, n, win)
     dlg.show()
     QApplication.processEvents()
@@ -1080,6 +1084,7 @@ def run(win, page, confirm=None, transport=None, compare=None, choose=None, agai
         if stopped:
             break
     dlg.close()
+    log.info("Analysed %d, %d errors%s", scored, len(errors), ": " + str(next(iter(errors.values()))) if errors else "")
     replaced = {p.path for p in new}
     win.set_proposals([p for p in win.proposals if p.field != P.SCORE or p.path not in replaced] + new)
     for path, (words, ideas) in found.items():

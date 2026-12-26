@@ -376,7 +376,7 @@ MESSAGES = {
     'Documents': 'Documenten',
     'Estimated from the file numbers: {files}.': 'Geschat op basis van de bestandsnummers: {files}.',
     'Folders where nearly everything is worth deleting': 'Mappen waar bijna alles weg mag',
-    'Like {app}? You can support it with a coffee on Ko-fi.': 'Vind je {app} handig? Je kunt het steunen met een koffie op Ko-fi.',
+    'Sponsor this project: {link}': 'Steun dit project: {link}',
     'Memes, forwarded pictures and greeting cards.': 'Memes, doorgestuurde afbeeldingen en wenskaarten.',
     'Moving to the Recycle Bin…': 'Naar de Prullenbak verplaatsen…',
     'Near-duplicates': 'Bijna-dubbels',
@@ -399,10 +399,27 @@ MESSAGES = {
     'Worth deleting': 'Mag weg',
     'Writing stopped: {error}': 'Het schrijven is gestopt: {error}',
     'Skipped: the file was deleted or moved meanwhile.': 'Overgeslagen: het bestand is intussen verwijderd of verplaatst.',
+    'You named this face {name}.': 'U gaf dit gezicht de naam {name}.',
+    'Something went wrong, and this step stopped.': 'Er ging iets mis en deze stap is gestopt.',
+    'The error log has the details.': 'De details staan in het foutenlogboek.',
+    'Open the log folder': 'Map met het logboek openen',
+    'Which ones?': 'Welke?',
+    'Reading the folder again is often enough. The error log has the details.': 'De map opnieuw lezen is vaak genoeg. De details staan in het foutenlogboek.',
+    'Something went wrong? The error log says what ShotTag was doing. It stays on this computer and names your files, so look before you share it.': 'Ging er iets mis? Het foutenlogboek zegt wat ShotTag aan het doen was. Het blijft op deze computer en noemt uw bestanden: kijk het na voor u het deelt.',
+    'Link to someone': 'Koppelen aan iemand',
+    'Choose someone you already named': 'Kies iemand die al een naam heeft',
+    'Ignore': 'Negeren',
+    'Stop ignoring': 'Niet meer negeren',
+    'Ignored ({n})': 'Genegeerd ({n})',
+    'For a face you do not want to name: it is proposed no more.': 'Voor een gezicht dat u geen naam wilt geven: het wordt niet meer voorgesteld.',
+    'Faces you ignored. Name one, or take it back into the list.': 'Genegeerde gezichten. Geef er een een naam of zet het terug in de lijst.',
+    'Nobody is named yet': 'Nog niemand heeft een naam',
 }
 
 
 PLURALS = {
+    '{n} file could not be read and is left out: nothing is proposed for it.':
+        ('{n} bestand kon niet gelezen worden en blijft opzij: er wordt niets voor voorgesteld.', '{n} bestanden konden niet gelezen worden en blijven opzij: er wordt niets voor voorgesteld.'),
     'Send {n} photo to {ai} ({model})?': ('{n} foto naar {ai} ({model}) sturen?', "{n} foto's naar {ai} ({model}) sturen?"),
     "{n} photo": ("{n} foto", "{n} foto's"),
     "Write {n} file": ("{n} bestand schrijven", "{n} bestanden schrijven"),

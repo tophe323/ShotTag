@@ -9,12 +9,13 @@ from PySide6.QtCore import Qt, QAbstractTableModel, QModelIndex, QSize, Signal
 from PySide6.QtGui import QKeySequence, QShortcut, QImageReader, QPixmap
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
                                QFileDialog, QListWidget, QListWidgetItem, QTableView, QAbstractItemView,
-                               QHeaderView, QComboBox, QMessageBox, QDialog, QDialogButtonBox, QSplitter,
+                               QHeaderView, QComboBox, QMenu, QMessageBox, QDialog, QDialogButtonBox, QSplitter,
                                QTableWidget, QTableWidgetItem, QFrame, QStackedWidget, QCheckBox,
                                QGridLayout, QScrollArea)
-from . import config, exif, i18n, journal as journal_mod, proposals as P, scan, settings, theme, writer
+from . import config, errors, exif, i18n, journal as journal_mod, proposals as P, scan, settings, theme, writer
 from .i18n import tr, ntr, N_
-from .widgets import Busy, Flow, NavGroup, NavItem, Segments
+from .errors import log
+from .widgets import Busy, Flow, NavGroup, NavItem, Segments, closes_busy
 
 STATUS = {"pending": N_("To review"), "accepted": N_("Accepted"), "rejected": N_("Rejected"),
           "written": N_("Written"), "failed": N_("Failed")}
@@ -379,7 +380,8 @@ class PeoplePage(ReviewPage):
 
     def __init__(self, win, fields, grouping, title=""):
         super().__init__(win, fields, grouping, title)
-        from PySide6.QtWidgets import QLineEdit
+        from PySide6.QtWidgets import QCompleter, QLineEdit
+        self._pictures = {}
         self.find_button = QPushButton()
         self.find_button.setObjectName("primary")
         self.find_button.clicked.connect(self.find_faces)
@@ -392,7 +394,12 @@ class PeoplePage(ReviewPage):
         self.unknown.setFixedHeight(160)
         self.unknown.setFlow(QListWidget.LeftToRight)
         self.unknown.setWrapping(False)
+        self.unknown.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.name_edit = QLineEdit()
+        completer = QCompleter([], self.name_edit)          # the names you already gave
+        completer.setCaseSensitivity(Qt.CaseInsensitive)
+        completer.setFilterMode(Qt.MatchContains)
+        self.name_edit.setCompleter(completer)
         self.name_edit.setObjectName("person_name")
         self.name_edit.returnPressed.connect(self.name_selected)
         self.name_button = QPushButton()
@@ -400,12 +407,23 @@ class PeoplePage(ReviewPage):
         self.name_button.clicked.connect(self.name_selected)
         self.unknown_label = QLabel()
         self.unknown_label.setObjectName("hint")
+        self.link_button = QPushButton()
+        self.link_button.setObjectName("link_person")
+        self.link_button.clicked.connect(lambda: self.open_menu(self.people_menu(self.link), self.link_button))
+        self.ignore_button = QPushButton()
+        self.ignore_button.setObjectName("ignore_face")
+        self.ignore_button.clicked.connect(self.ignore)
+        self.ignored_button = QPushButton()
+        self.ignored_button.setObjectName("ignored_faces")
+        self.ignored_button.setCheckable(True)
+        self.ignored_button.toggled.connect(lambda _on: self.refresh_unknown())
         bar = QHBoxLayout()
         bar.addWidget(self.find_button)
         bar.addWidget(self.device, 1)
         naming = QHBoxLayout()
         naming.addWidget(self.name_edit, 1)
-        naming.addWidget(self.name_button)
+        for b in (self.name_button, self.link_button, self.ignore_button, self.ignored_button):
+            naming.addWidget(b)
         # Review a person: every face named or proposed as them; take away the ones that are not
         self.review_label = QLabel()
         self.review_label.setObjectName("hint")
@@ -415,10 +433,18 @@ class PeoplePage(ReviewPage):
         self.not_this = QPushButton()
         self.not_this.setObjectName("danger")
         self.not_this.clicked.connect(self.reject_selected_faces)
+        self.review_link = QPushButton()
+        self.review_link.setObjectName("review_link")
+        self.review_link.clicked.connect(
+            lambda: self.open_menu(self.people_menu(self.give_to, self.review_person.currentText()), self.review_link))
+        self.review_ignore = QPushButton()
+        self.review_ignore.setObjectName("review_ignore")
+        self.review_ignore.clicked.connect(self.ignore_reviewed)
         review_bar = QHBoxLayout()
         review_bar.addWidget(self.review_label)
         review_bar.addWidget(self.review_person)
-        review_bar.addWidget(self.not_this)
+        for b in (self.not_this, self.review_link, self.review_ignore):
+            review_bar.addWidget(b)
         review_bar.addStretch(1)
         self.review = QListWidget()
         self.review.setObjectName("review_faces")
@@ -428,6 +454,10 @@ class PeoplePage(ReviewPage):
         self.review.setFlow(QListWidget.LeftToRight)
         self.review.setWrapping(False)
         self.review.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        for faces in (self.unknown, self.review):
+            faces.setContextMenuPolicy(Qt.CustomContextMenu)
+            faces.customContextMenuRequested.connect(
+                lambda pos, f=faces: f.itemAt(pos) and self.face_menu(f).exec(f.viewport().mapToGlobal(pos)))
         lay = self.layout()
         lay.insertLayout(2, bar)          # under the page's title and hint
         lay.insertWidget(3, self.unknown_label)
@@ -447,7 +477,12 @@ class PeoplePage(ReviewPage):
         self.find_button.setText(tr("Find faces"))
         self.name_edit.setPlaceholderText(tr("Name of the person chosen above, then Enter"))
         self.name_button.setText(tr("Name"))
-        self.unknown_label.setText(tr("Faces not named yet, most frequent first. They never leave this computer."))
+        for b in (self.link_button, self.review_link):
+            b.setText(tr("Link to someone"))
+            b.setToolTip(tr("Choose someone you already named"))
+        self.review_ignore.setText(tr("Ignore"))
+        self.review_ignore.setToolTip(tr("For a face you do not want to name: it is proposed no more."))
+        self.show_ignored()
         self.review_label.setText(tr("Review a person:"))
         self.not_this.setText(tr("Not this person (X)"))
         self.show_device()
@@ -461,6 +496,7 @@ class PeoplePage(ReviewPage):
         else:
             self.device.setText(tr("No usable NVIDIA graphics card was found, so faces are read on the processor, much more slowly."))
 
+    @closes_busy
     def find_faces(self):
         if not self.win.items:
             return
@@ -481,19 +517,105 @@ class PeoplePage(ReviewPage):
         self.win.update_people()
         self.refresh_names()
 
-    def refresh_unknown(self):
+    def picture(self, face):
+        """The face cut out of its photo, kept: the lists are drawn again after every answer."""
         from PySide6.QtGui import QIcon, QImage
         from . import people
+        key = (face["path"], face["x"], face["y"])
+        if key not in self._pictures:
+            try:
+                im = people.crop(face["path"], face)
+                q = QImage(im.tobytes(), im.width, im.height, 3 * im.width, QImage.Format_RGB888).copy()
+                self._pictures[key] = QIcon(QPixmap.fromImage(q))
+            except Exception:
+                return QIcon()
+        return self._pictures[key]
+
+    def show_ignored(self):
+        """The list shows the faces to name, or the ones ignored."""
+        seen = self.ignored_button.isChecked()
+        n = len(self.win.face_index().unknown_groups(ignored=True)) if self.win._face_index else 0
+        self.ignored_button.setText(tr("Ignored ({n})").format(n=n))
+        self.ignored_button.setEnabled(bool(n) or seen)
+        self.ignore_button.setText(tr("Stop ignoring") if seen else tr("Ignore"))
+        self.ignore_button.setToolTip("" if seen else tr("For a face you do not want to name: it is proposed no more."))
+        self.unknown_label.setText(tr("Faces you ignored. Name one, or take it back into the list.") if seen else
+                                   tr("Faces not named yet, most frequent first. They never leave this computer."))
+
+    # --- your answers about the faces selected
+    def chosen(self, faces):
+        ids = []
+        for it in faces.selectedItems():
+            v = it.data(Qt.UserRole)
+            ids += v if isinstance(v, list) else [v]
+        return ids
+
+    def people_menu(self, answer, leave_out=None):
+        """Everyone already named; answer(name) for the one picked."""
+        m = QMenu(self)
+        for name in self.win.face_index().names():
+            if name != leave_out:
+                m.addAction(name.replace("&", "&&"), lambda n=name: answer(n))
+        if m.isEmpty():
+            m.addAction(tr("Nobody is named yet")).setEnabled(False)
+        return m
+
+    def open_menu(self, menu, button):
+        menu.exec(button.mapToGlobal(button.rect().bottomLeft()))
+
+    def face_menu(self, faces):
+        """The right-click menu of either list."""
+        m = QMenu(self)
+        reviewed = faces is self.review
+        if reviewed:
+            m.addAction(self.not_this.text(), self.reject_selected_faces)
+        who = self.people_menu(self.give_to, self.review_person.currentText()) if reviewed else self.people_menu(self.link)
+        who.setTitle(tr("Link to someone"))
+        m.addMenu(who)
+        m.addAction(self.review_ignore.text() if reviewed else self.ignore_button.text(),
+                    self.ignore_reviewed if reviewed else self.ignore)
+        return m
+
+    def answered(self):
+        self.refresh_unknown()
+        self.win.update_people()
+        self.refresh_names()
+
+    def link(self, name):
+        """The faces selected in the upper list are this person, already named."""
+        ids = self.chosen(self.unknown)
+        if ids:
+            self.win.face_index().name(ids, name)
+            self.answered()
+
+    def ignore(self):
+        ids = self.chosen(self.unknown)
+        if ids:
+            index = self.win.face_index()
+            (index.stop_ignoring if self.ignored_button.isChecked() else index.ignore)(ids)
+            self.answered()
+
+    def give_to(self, name):
+        """The faces selected in the lower list are not the person shown but this one."""
+        ids, was = self.chosen(self.review), self.review_person.currentText()
+        if ids and was:
+            self.win.face_index().not_this_person(ids, was)
+            self.win.face_index().name(ids, name)
+            self.answered()
+
+    def ignore_reviewed(self):
+        ids = self.chosen(self.review)
+        if ids:
+            self.win.face_index().ignore(ids)
+            self.answered()
+
+    def refresh_unknown(self):
         self.unknown.clear()
-        for g in self.win.face_index().unknown_groups(limit=80):
+        self.show_ignored()
+        for g in self.win.face_index().unknown_groups(limit=80, ignored=self.ignored_button.isChecked()):
             photos = len({m["path"] for m in g})
             it = QListWidgetItem(ntr("{n} photo", "{n} photos", photos).format(n=photos))
-            try:
-                im = people.crop(g[0]["path"], g[0])
-                q = QImage(im.tobytes(), im.width, im.height, 3 * im.width, QImage.Format_RGB888).copy()
-                it.setIcon(QIcon(QPixmap.fromImage(q)))
-            except Exception:
-                pass
+            it.setIcon(self.picture(g[0]))
             it.setData(Qt.UserRole, [m["id"] for m in g])
             self.unknown.addItem(it)
         if self.unknown.count():
@@ -505,6 +627,7 @@ class PeoplePage(ReviewPage):
         self.review_person.blockSignals(True)
         self.review_person.clear()
         self.review_person.addItems(names)
+        self.name_edit.completer().model().setStringList(names)
         if keep in names:
             self.review_person.setCurrentText(keep)
         self.review_person.blockSignals(False)
@@ -512,8 +635,6 @@ class PeoplePage(ReviewPage):
 
     def refresh_review(self, *_):
         """The faces of the person chosen: named ones first, then the closest proposed ones."""
-        from PySide6.QtGui import QIcon, QImage
-        from . import people
         self.review.clear()
         name = self.review_person.currentText()
         if not name:
@@ -521,12 +642,7 @@ class PeoplePage(ReviewPage):
         for f in self.win.face_index().faces_of(name):
             label = tr("named") if f["named"] else f"{int(round(f['score'] * 100))} %"
             it = QListWidgetItem(label)
-            try:
-                im = people.crop(f["path"], f)
-                q = QImage(im.tobytes(), im.width, im.height, 3 * im.width, QImage.Format_RGB888).copy()
-                it.setIcon(QIcon(QPixmap.fromImage(q)))
-            except Exception:
-                pass
+            it.setIcon(self.picture(f))
             it.setToolTip(f["path"])
             it.setData(Qt.UserRole, f["id"])
             self.review.addItem(it)
@@ -541,15 +657,12 @@ class PeoplePage(ReviewPage):
         self.refresh_review()
 
     def name_selected(self):
-        it = self.unknown.currentItem()
-        name = self.name_edit.text().strip()
-        if not it or not name:
+        ids, name = self.chosen(self.unknown), self.name_edit.text().strip()
+        if not ids or not name:
             return
-        self.win.face_index().name(it.data(Qt.UserRole), name)
+        known = {n.casefold(): n for n in self.win.face_index().names()}
         self.name_edit.clear()
-        self.refresh_unknown()
-        self.win.update_people()
-        self.refresh_names()
+        self.link(known.get(name.casefold(), name))         # one spelling per person
 
 
 class PlacesPage(ReviewPage):
@@ -650,6 +763,11 @@ def card_grid():
     grid.setVerticalSpacing(10)
     grid.setColumnStretch(1, 1)
     return card, grid
+
+
+def unread_text(n):
+    return ntr("{n} file could not be read and is left out: nothing is proposed for it.",
+               "{n} files could not be read and are left out: nothing is proposed for them.", n).format(n=n)
 
 
 def field_name():
@@ -959,8 +1077,17 @@ class SettingsPage(QWidget):
         card, grid = card_grid()
         self.coffee_text = QLabel()
         self.coffee_text.setWordWrap(True)
+        self.coffee_text.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        self.coffee_text.linkActivated.connect(lambda _url: self.open_kofi())
         grid.addWidget(self.coffee_text, 0, 0)
         grid.addWidget(self.coffee, 0, 1)
+        self.log_text = QLabel()
+        self.log_text.setWordWrap(True)
+        self.log_button = QPushButton()
+        self.log_button.setObjectName("open_log")
+        self.log_button.clicked.connect(lambda: errors.open_folder())
+        grid.addWidget(self.log_text, 1, 0)
+        grid.addWidget(self.log_button, 1, 1)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 0)
         lay.addWidget(card)
@@ -999,7 +1126,11 @@ class SettingsPage(QWidget):
         self.save_button.setText(tr("Save"))
         self.coffee.setText("☕  " + tr("Buy me a coffee"))
         self.coffee.setToolTip(tr("Open in your browser"))
-        self.coffee_text.setText(tr("Like {app}? You can support it with a coffee on Ko-fi.").format(app=config.APP))
+        self.log_text.setText(tr("Something went wrong? The error log says what ShotTag was doing. It stays on this "
+                                 "computer and names your files, so look before you share it."))
+        self.log_button.setText(tr("Open the log folder"))
+        self.coffee_text.setText(tr("Sponsor this project: {link}").format(
+            link=f'<a href="{config.KOFI_URL}">{config.KOFI_URL.split("//")[1]}</a>'))
         self.library.retranslate()
 
     def save(self):
@@ -1228,6 +1359,17 @@ class ReadPage(QWidget):
         row.addWidget(self.choose_button)
         row.addWidget(self.folder_label, 1)
         lay.addLayout(row)
+        self.unread = QWidget()
+        line = QHBoxLayout(self.unread)
+        line.setContentsMargins(0, 0, 0, 0)
+        self.unread_text = QLabel()
+        self.unread_text.setObjectName("warning")
+        self.unread_text.setWordWrap(True)
+        self.unread_button = QPushButton()
+        self.unread_button.clicked.connect(self.show_unread)
+        line.addWidget(self.unread_text, 1)
+        line.addWidget(self.unread_button)
+        lay.addWidget(self.unread)
         self.table = QTableWidget(0, 4)
         self.table.setObjectName("folders")
         theme.table_look(self.table)
@@ -1244,13 +1386,25 @@ class ReadPage(QWidget):
                              "changed yet."))
         self.choose_button.setText(tr("Choose folder…"))
         self.folder_label.setText(str(self.win.root) if self.win.root else tr("No folder chosen"))
+        self.unread_button.setText(tr("Which ones?"))
         self.table.setHorizontalHeaderLabels([tr("Folder"), tr("Photos"), tr("Videos"), tr("To review")])
         for c in range(1, 4):
             self.table.horizontalHeaderItem(c).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.reload()
 
+    def unread_list(self):
+        return "\n".join(sorted(self.win.unread))
+
+    def show_unread(self):
+        box = QMessageBox(QMessageBox.Information, config.APP, self.unread_text.text(), QMessageBox.Close, self)
+        box.setInformativeText(tr("Reading the folder again is often enough. The error log has the details."))
+        box.setDetailedText(self.unread_list())
+        box.exec()
+
     def reload(self):
         win = self.win
+        self.unread.setVisible(bool(win.unread))
+        self.unread_text.setText(unread_text(len(win.unread)))
         rows = {}
         for i in win.items:
             r = rows.setdefault(str(Path(i.path).parent), [0, 0, 0])
@@ -1287,8 +1441,10 @@ class MainWindow(QMainWindow):
         i18n.set_language(self.settings["language"])
         self.items, self.proposals = [], []
         self.root = None
+        self.unread = {}                    # files ExifTool could not read, with its error
         self._journal = None
         self.et = exif.ExifTool()
+        self.et.idle = lambda: Busy.now and QApplication.processEvents()     # behind the mask only Stop answers
         self.stage = 0
         self.workflow = "metadata"
         self.sort_flow = None
@@ -1599,6 +1755,7 @@ class MainWindow(QMainWindow):
         return self._journal
 
     # --- Sort my pictures
+    @closes_busy
     def start_sorting(self, folder, show_progress=True):
         """Reads the folder to sort and proposes albums. Nothing is moved."""
         from . import library, sortflow
@@ -1650,7 +1807,8 @@ class MainWindow(QMainWindow):
             return
         n = len(flow.plan.events)
         self.status.setText(ntr("{n} file read.", "{n} files read.", len(flow.items)).format(n=len(flow.items)) + "  " +
-                            ntr("{n} album proposed.", "{n} albums proposed.", n).format(n=n))
+                            ntr("{n} album proposed.", "{n} albums proposed.", n).format(n=n) +
+                            ("  " + unread_text(len(flow.unread)) if flow.unread else ""))
 
     def apply_sorting(self, confirm=None, confirm_delete=None):
         """The dry run of every move, then the moves, the album names, and the deletions."""
@@ -1698,6 +1856,7 @@ class MainWindow(QMainWindow):
             self._search_index = index.Index()
         return self._search_index
 
+    @closes_busy
     def read_for_search(self, show_progress=True):
         """What is on each photo and the text inside it, for the search box, on this computer.
         Returns how many photos were read now."""
@@ -1803,12 +1962,15 @@ class MainWindow(QMainWindow):
             settings.save(self.settings)
             self.load_folder(d)
 
+    @closes_busy
     def load_folder(self, folder, show_progress=True):
         """Reads a folder, or several album folders (after sorting), and proposes values."""
         folders = [Path(f) for f in folder] if isinstance(folder, (list, tuple)) else [Path(folder)]
         import os
         self.root = folders[0] if len(folders) == 1 else Path(os.path.commonpath([str(f) for f in folders]))
         self.folder_label.setText(str(self.root))
+        self.items, self.unread = [], {}
+        self.set_proposals([])              # nothing of the folder before, should this one fail
         dlg = None
         if show_progress:
             dlg = Busy(tr("Reading your photos and videos…"), tr("Stop"), 0, 0, self)
@@ -1823,10 +1985,10 @@ class MainWindow(QMainWindow):
 
         stop = (lambda: dlg.wasCanceled()) if dlg else (lambda: False)
         if len(folders) == 1:
-            self.items = scan.scan(self.root, progress, stop, et=self.et)
+            self.items = scan.scan(self.root, progress, stop, et=self.et, unread=self.unread)
         else:
             # each album is read from its parent, so its own folder name still gives its date
-            self.items = scan.scan_folders(folders, progress, stop, et=self.et)
+            self.items = scan.scan_folders(folders, progress, stop, et=self.et, unread=self.unread)
         if dlg:
             dlg.setLabelText(tr("Looking for dates and places…"))
             dlg.setMaximum(0)
@@ -1862,6 +2024,7 @@ class MainWindow(QMainWindow):
         ok = confirm(dlg) if confirm else dlg.exec() == QDialog.Accepted
         if not ok:
             return None
+        log.info("Writing %d files (%s)", len(plans), mode)
         prog = Busy(tr("Writing…"), tr("Stop"), 0, len(plans), self)
         prog.show()
 
@@ -1873,6 +2036,7 @@ class MainWindow(QMainWindow):
         try:
             batch = writer.apply(plans, self.journal(), self.et, self.root or "", progress, size_of, prog.wasCanceled)
         except Exception as e:              # a full disk, a lost drive: say so, never stay behind the mask
+            log.exception("Writing stopped")
             self.status.setText(tr("Writing stopped: {error}").format(error=f"{type(e).__name__}: {e}"))
             return None
         finally:
@@ -1884,11 +2048,14 @@ class MainWindow(QMainWindow):
                 p.result_args = pl.message_args
                 if not pl.possible:
                     p.status, p.result = "failed", pl.message
+            if not pl.message.startswith("Written"):
+                log.warning("Not written: %s: %s %s", pl.path, pl.message, pl.message_args or "")
         for pg in self.pages:
             pg.update_counts()
         self.journal_page.reload()
         self._address_after_write(plans)
         done = sum(pl.message.startswith("Written") for pl in plans)
+        log.info("Written: %d of %d", done, len(plans))
         text = ntr("{n} file written.", "{n} files written.", done).format(n=done)
         gone = [str(pl.path) for pl in plans if pl.gone]
         self.answers.drop(str(pl.path) for pl in plans if pl.message.startswith("Written"))
@@ -2004,6 +2171,7 @@ class MainWindow(QMainWindow):
         return photosui.run(self, self.pages[self.PHOTOS - 1], confirm, transport, compare, choose, again)
 
     # --- AI for places
+    @closes_busy
     def ask_ai(self, confirm=None, transport=None):
         """Photos with no position and no proposal for one: count, cost, the user's yes, then the
         question. Returns the number of new proposals, or None when nothing was sent."""
@@ -2048,6 +2216,8 @@ class MainWindow(QMainWindow):
 
 def main():
     app = QApplication.instance() or QApplication(sys.argv)
+    errors.start()
+    errors.hook()
     theme.apply_theme(app)
     from . import tools
     if not tools.data_folder_chosen():
@@ -2064,4 +2234,12 @@ def main():
     app.setWindowIcon(QIcon(str(tools.base_dir() / "assets" / "shottag.ico")))
     w = MainWindow()
     w.show()
-    return app.exec()
+    log.info("Data folder: %s", tools.app_data())
+    from PySide6.QtCore import QTimer
+    watch, pulse = errors.Watch(), QTimer()
+    pulse.timeout.connect(watch.beat)
+    pulse.start(5000)
+    code = app.exec()
+    watch.stop()
+    log.info("ShotTag closes")
+    return code
