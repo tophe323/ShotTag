@@ -64,6 +64,7 @@ class FilePlan:
     hierarchical: bool = False     # the file uses Lightroom's hierarchicalSubject: names go there too
     iptc_utf8: bool = True         # the IPTC block may be marked UTF-8 (new, or already UTF-8)
     marks: list = field(default_factory=list)   # ShotTag's mark (XMP-shottag:Done), written with the changes
+    gone: bool = False             # the file was deleted or moved before it could be written
 
     @property
     def target(self):
@@ -174,7 +175,8 @@ def _regions_value(regions, width, height):
 
 
 SCORE_TAGS = (("Score", "score"), ("ScoreTechnique", "technique"), ("ScoreComposition", "composition"),
-              ("ScorePeople", "people"), ("ScoreEmotion", "emotion"), ("ScoreBy", "by"), ("Top", "top"), ("TopBy", "top_by"))
+              ("ScorePeople", "people"), ("ScoreEmotion", "emotion"), ("ScoreBy", "by"), ("Top", "top"), ("TopBy", "top_by"),
+              ("Kind", "kind"))
 
 
 def assignments(fp, width=0, height=0):
@@ -222,7 +224,7 @@ def assignments(fp, width=0, height=0):
         elif f == ROLES:
             a += [f"-XMP-shottag:Role={r}" for r in new] or ["-XMP-shottag:Role="]
         elif f == SCORE:         # an empty value removes the tag: nobody in the photo, or no longer in the top
-            a += [f"-XMP-shottag:{t}={'' if new[k] is None else new[k]}" for t, k in SCORE_TAGS]
+            a += [f"-XMP-shottag:{t}={'' if new.get(k) is None else new[k]}" for t, k in SCORE_TAGS]
         elif f == PLACE:
             pairs = [("XMP-photoshop:City", "city"), ("XMP-photoshop:State", "state"),
                      ("XMP-photoshop:Country", "country"), ("XMP-iptcCore:CountryCode", "cc")]
@@ -420,8 +422,13 @@ def _copy_exact(src, dst):
     os.replace(tmp, dst)
 
 
-def apply(plans, journal=None, et=None, root="", progress=None, size_of=None):
-    """Writes every possible plan. Returns the batch id. Each FilePlan gets .message."""
+GONE = N_("Skipped: the file was deleted or moved meanwhile.")
+
+
+def apply(plans, journal=None, et=None, root="", progress=None, size_of=None, cancelled=lambda: False):
+    """Writes every possible plan. Returns the batch id. Each FilePlan gets .message. One file's trouble
+    never stops the others: a file that is no longer there is skipped, and its plan says so (.gone).
+    Stopped by cancelled(), the plans that are left keep no message and their proposals stay accepted."""
     journal = journal or journal_mod.Journal()
     own = et is None
     et = et or exif.ExifTool()
@@ -431,11 +438,23 @@ def apply(plans, journal=None, et=None, root="", progress=None, size_of=None):
         for i, fp in enumerate(plans):
             if progress:
                 progress(i, len(plans))
+            if cancelled():
+                break
             if not fp.possible:
                 journal.add(batch, path=str(fp.path), target="", mode=fp.mode, status="impossible",
                             message=fp.message, changes=fp.changes)
                 continue
-            _apply_one(fp, journal, et, batch, size_of)
+            try:
+                if fp.path.exists():
+                    _apply_one(fp, journal, et, batch, size_of)
+            except Exception as e:          # unreadable, locked by another program...
+                fp.message, fp.message_args = "Not written: {error}", dict(error=str(e))
+                journal.add(batch, path=str(fp.path), target=str(fp.target), mode=fp.mode, status="failed",
+                            message=str(e), changes=fp.changes)
+            if not fp.message.startswith("Written") and not fp.path.exists():
+                fp.gone, fp.message, fp.message_args = True, GONE, {}
+                journal.add(batch, path=str(fp.path), target=str(fp.target), mode=fp.mode, status="gone",
+                            message=GONE, changes=fp.changes)
             for p in fp.proposals:
                 p.status = "written" if fp.message.startswith("Written") else "failed"
                 p.result = fp.message

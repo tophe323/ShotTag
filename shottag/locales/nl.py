@@ -366,7 +366,41 @@ MESSAGES = {
         'Schrijven…',
     'nobody, not counted':
         'niemand, telt niet mee',
+    'Best': 'Beste',
+    'Blurred, dark, accidental or very low-scored photos. A photo you marked, as Favourite for instance, never shows here.': "Wazige, donkere, per ongeluk genomen of heel laag gescoorde foto's. Een foto die je gemarkeerd hebt, bijvoorbeeld als Favoriet, komt hier nooit.",
+    'Buy me a coffee': 'Trakteer me op een koffie',
+    'Comparing photos taken moments apart…': "Foto's vergelijken die kort na elkaar genomen zijn…",
+    'Del': 'Del',
+    'Delete…': 'Verwijderen…',
+    'Do them again': 'Opnieuw doen',
+    'Documents': 'Documenten',
+    'Estimated from the file numbers: {files}.': 'Geschat op basis van de bestandsnummers: {files}.',
+    'Folders where nearly everything is worth deleting': 'Mappen waar bijna alles weg mag',
+    'Like {app}? You can support it with a coffee on Ko-fi.': 'Vind je {app} handig? Je kunt het steunen met een koffie op Ko-fi.',
+    'Memes, forwarded pictures and greeting cards.': 'Memes, doorgestuurde afbeeldingen en wenskaarten.',
+    'Moving to the Recycle Bin…': 'Naar de Prullenbak verplaatsen…',
+    'Near-duplicates': 'Bijna-dubbels',
+    'Not one of these: take it out': 'Hoort hier niet: uit de lijst halen',
+    'Nothing here.': 'Niets hier.',
+    'Open in your browser': 'Openen in je browser',
+    'Open its folder': 'De map openen',
+    'Pictures of a phone or computer screen.': 'Afbeeldingen van een telefoon- of computerscherm.',
+    'Receipts, tickets, labels, menus, signs: photographed to remember what they say.': 'Kassabonnen, tickets, etiketten, menukaarten, borden: gefotografeerd om te onthouden wat erop staat.',
+    'Select all': 'Alles selecteren',
+    'Select all but the best': 'Alles selecteren behalve de beste',
+    'Selects the photos of {folder}': "Selecteert de foto's van {folder}",
+    'Shots of the same scene taken moments apart. The best of each group comes first.': 'Opnames van hetzelfde tafereel kort na elkaar. De beste van elke groep staat vooraan.',
+    'Skip them': 'Overslaan',
+    'Skipping saves about {usd} US dollars.': 'Overslaan bespaart ongeveer {usd} Amerikaanse dollar.',
+    'Some were done before the sections existed (worth deleting, memes, screenshots, documents): doing them again sorts them too.': 'Sommige zijn gedaan voor de secties bestonden (mag weg, memes, schermafbeeldingen, documenten): opnieuw doen sorteert ze ook.',
+    'The AI scored them before these sections existed. You see the cost first.': 'De AI gaf ze een score voor deze secties bestonden. Je ziet eerst de kosten.',
+    "The camera's clock was wrong. Its files move together, so their order and the time between them stay.": 'De klok van de camera stond fout. De bestanden schuiven samen op: hun volgorde en de tijd ertussen blijven.',
+    'The video clock is {shift} off from the photos. The file numbers show it: {files}.': "De klok van de video's wijkt {shift} af van de foto's. De bestandsnummers tonen het: {files}.",
+    'Worth deleting': 'Mag weg',
+    'Writing stopped: {error}': 'Het schrijven is gestopt: {error}',
+    'Skipped: the file was deleted or moved meanwhile.': 'Overgeslagen: het bestand is intussen verwijderd of verplaatst.',
 }
+
 
 PLURALS = {
     'Send {n} photo to {ai} ({model})?': ('{n} foto naar {ai} ({model}) sturen?', "{n} foto's naar {ai} ({model}) sturen?"),
@@ -408,4 +442,18 @@ PLURALS = {
         ('{n} foto kon niet geanalyseerd worden: {error}', "{n} foto's konden niet geanalyseerd worden: {error}"),
     '{n} photo done.':
         ('{n} foto geanalyseerd.', "{n} foto's geanalyseerd."),
+    'Stopped: {n} file is still to write.':
+        ('Gestopt: {n} bestand moet nog geschreven worden.', 'Gestopt: {n} bestanden moeten nog geschreven worden.'),
+    '{n} file was deleted or moved meanwhile: skipped.':
+        ('{n} bestand is intussen verwijderd of verplaatst: overgeslagen.', '{n} bestanden zijn intussen verwijderd of verplaatst: overgeslagen.'),
+    'Sort {n} photo done before…':
+        ('{n} eerder gedane foto sorteren…', "{n} eerder gedane foto's sorteren…"),
+    'Delete {n} photo…':
+        ('{n} foto verwijderen…', "{n} foto's verwijderen…"),
+    '{n} photo here was already done by the AI.':
+        ('{n} foto hier is al door de AI gedaan.', "{n} foto's hier zijn al door de AI gedaan."),
+    '{n} file could not be deleted.':
+        ('{n} bestand kon niet verwijderd worden.', '{n} bestanden konden niet verwijderd worden.'),
+    '{n} file in the Recycle Bin.':
+        ('{n} bestand in de Prullenbak.', '{n} bestanden in de Prullenbak.'),
 }

@@ -7,18 +7,30 @@ from pathlib import Path
 from PySide6.QtCore import QRect, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QImage, QImageReader, QKeySequence, QPainter, QPainterPath, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QListWidget, QListWidgetItem, QMessageBox, QProgressDialog, QPushButton, QScrollArea,
+                               QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea,
                                QStyledItemDelegate, QVBoxLayout, QWidget)
-from . import ai, config, keys, proposals as P, score
+from . import ai, config, keys, proposals as P, score, suggest
 from .i18n import N_, ntr, tr
 from .sortui import ROLE_KEYS
 from .theme import c
 from .ui import result_text, why_text
-from .widgets import Flow, MarkTile, Picture, ScoreView, Segments, draw_icon, font, rounded
+from .widgets import Busy, Flow, MarkTile, Picture, ScoreView, Segments, draw_icon, font, rounded
 
 ENGINE_NAMES = {"claude": N_("Anthropic Claude: Haiku looks, Sonnet picks the top"),
                 "gemini": N_("Google Gemini"), "local": N_("This computer: free, nothing is sent")}
 FIELDS = {P.WORDS, P.SCORE, P.ROLES, P.FAVOURITE}
+# The sections of the menu, by the kind the AI gave (score.KINDS); "twins" is found on this computer
+SECTIONS = {"poor": N_("Worth deleting"), "meme": N_("Memes"), "screenshot": N_("Screenshots"),
+            "twins": N_("Near-duplicates"), "document": N_("Documents")}
+ABOUT = {
+    "poor": N_("Blurred, dark, accidental or very low-scored photos. A photo you marked, as Favourite for instance, never shows here."),
+    "meme": N_("Memes, forwarded pictures and greeting cards."),
+    "screenshot": N_("Pictures of a phone or computer screen."),
+    "twins": N_("Shots of the same scene taken moments apart. The best of each group comes first."),
+    "document": N_("Receipts, tickets, labels, menus, signs: photographed to remember what they say."),
+}
+POOR = 30                                      # a score below this, when the AI did not say what kind of photo it is
+FOLDER_SHARE, FOLDER_LEAST = 0.8, 3            # a folder is named when this share of its photos is worth deleting
 LIVE = ("pending", "accepted", "failed")
 CELL, PICTURE = QSize(186, 170), 118           # a photo's place in the grid, and the height of its picture
 
@@ -70,7 +82,10 @@ class PhotoDelegate(QStyledItemDelegate):
         p.restore()
         v, place = page.score_of(path), page.place(path)
         p.setFont(font(page, 13, QFont.Bold))
-        if place:
+        if page.section == "twins":
+            if page.best_of(path) == path:
+                self.badge(p, tr("Best"), r.x() + 8, r.y() + 8, c("nav_on"), False)
+        elif place:
             self.badge(p, str(place), r.x() + 8, r.y() + 8, c("nav_on"), False)
         if v:
             self.badge(p, str(v["score"]), r.right() - 8, r.y() + 8, c("badge"), True)
@@ -137,6 +152,8 @@ class PhotosPage(QWidget):
         self._offered, self._ideas = {}, {}             # {path: keywords proposed}, {path: marks suggested}
         self._thumbs, self._wanted = {}, []
         self._album, self._order, self._selected = {}, [], set()
+        self.section, self._twins, self._qualities = None, None, {}      # twins: {weaker photo: the best one}
+        self._remembered, self._screens, self._album_before = {}, {}, None
         self._shown_path = None
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -165,6 +182,7 @@ class PhotosPage(QWidget):
         self.result.setWordWrap(True)
         self.result.hide()
         lay.addWidget(self.result)
+        lay.addWidget(self._section_bar())
         self.empty = QLabel()
         self.empty.setObjectName("empty_step")
         self.empty.setWordWrap(True)
@@ -191,7 +209,260 @@ class PhotosPage(QWidget):
             sc = QShortcut(QKeySequence(key), self.grid)
             sc.setContext(Qt.WidgetShortcut)
             sc.activated.connect(self.approve)
+        sc = QShortcut(QKeySequence(Qt.Key_Delete), self.grid)
+        sc.setContext(Qt.WidgetShortcut)
+        sc.activated.connect(self.delete)
+        self.grid.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.grid.customContextMenuRequested.connect(self._right_click)
         self.retranslate()
+
+    # --- sections
+    def _section_bar(self):
+        """Above the photos of a section: what it holds, folders to empty, and the buttons."""
+        self.bar = QWidget()
+        self.bar.setObjectName("clear")
+        lay = QVBoxLayout(self.bar)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+        self.about = QLabel()
+        self.about.setObjectName("hint")
+        self.about.setWordWrap(True)
+        self.folders_title, self.folders = QLabel(), Flow()
+        self.folders_title.setObjectName("section")
+        self.sort_button, self.suggest_button, self.delete_button = QPushButton(), QPushButton(), QPushButton()
+        self.delete_button.setObjectName("danger")
+        self.sort_button.clicked.connect(lambda: self.win.analyse_photos(again=self.unsorted()))
+        self.suggest_button.clicked.connect(self.select_suggested)
+        self.delete_button.clicked.connect(lambda: self.delete())
+        row = QHBoxLayout()
+        for b in (self.suggest_button, self.delete_button, self.sort_button):
+            b.setFocusPolicy(Qt.TabFocus)
+            row.addWidget(b)
+        row.addStretch(1)
+        for w in (self.about, self.folders_title, self.folders):
+            lay.addWidget(w)
+        lay.addLayout(row)
+        self.bar.hide()
+        return self.bar
+
+    def set_section(self, key):
+        """All photos (None), or one of SECTIONS, over every album."""
+        if key == self.section:
+            return
+        if self.section is None:
+            self._album_before = self.current_album()
+        self.section = key
+        self.filter.setVisible(key is None)
+        self.bar.setVisible(key is not None)
+        self.title.setText(tr(SECTIONS[key]) if key else tr(self._title))
+        if key:
+            self.albums.blockSignals(True)
+            self.albums.setCurrentIndex(self.albums.count() - 1)       # "All albums", when there are several
+            self.albums.blockSignals(False)
+            if key == "twins" and self._twins is None and self._items:
+                self.find_twins()
+        else:
+            back = self.albums.findData(self._album_before) if self._album_before else -1
+            if back >= 0:
+                self.albums.blockSignals(True)
+                self.albums.setCurrentIndex(back)
+                self.albums.blockSignals(False)
+        self._new_view()
+
+    def section_of(self, path):
+        """The section a photo belongs to by itself, or None for a photo like the others."""
+        v = self.score_of(path)
+        kind = v.get("kind") if v else None
+        if kind is None:
+            if path not in self._screens:
+                self._screens[path] = bool(suggest.is_screenshot(self._items[path]))
+            kind = "screenshot" if self._screens[path] else "poor" if v and v["score"] < POOR else None
+        if kind == "poor" and self.marks(path):
+            return None
+        return kind if kind in SECTIONS else None
+
+    def counts(self):
+        out = dict.fromkeys(SECTIONS, 0)
+        for p in self._items:
+            k = self.section_of(p)
+            if k:
+                out[k] += 1
+        out["twins"] = sum(p in self._items for p in self._twins or {})
+        return out
+
+    def unsorted(self):
+        """Photos the AI scored before it was asked what kind of picture they are."""
+        return {p for p in self._items if self.score_of(p) and self.score_of(p).get("kind") is None}
+
+    def find_twins(self):
+        """Groups of near-identical photos, by comparing only those taken moments apart. On this computer."""
+        from concurrent.futures import ThreadPoolExecutor
+        from .sorting import instant
+        timed = sorted(((instant(i), p) for p, i in self._items.items() if instant(i)), key=lambda x: x[0])
+        near = set()
+        for (t, p), (u, q) in zip(timed, timed[1:]):
+            if (u - t).total_seconds() <= suggest.DUPLICATE_SECONDS:
+                near |= {p, q}
+        todo = sorted(near - set(self._qualities))
+        dlg = Busy(tr("Comparing photos taken moments apart…"), tr("Stop"), 0, len(todo), self.win)
+        dlg.show()
+        try:
+            with ThreadPoolExecutor(4) as pool:
+                for k in range(0, len(todo), 16):
+                    if dlg.wasCanceled():
+                        return
+                    chunk = todo[k:k + 16]
+                    self._qualities.update(zip(chunk, pool.map(suggest.quality, chunk)))
+                    dlg.setValue(k + len(chunk))
+                    QApplication.processEvents()
+        finally:
+            dlg.close()
+        found = suggest.near_duplicates(list(self._items.values()), {p: self._qualities.get(p) for p in self._items})
+        groups = {}
+        for weak, best in found.items():
+            groups.setdefault(best, {best}).add(weak)
+        self._twins = {}
+        for g in groups.values():               # the AI's score decides, else the sharpest
+            best = max(sorted(g), key=lambda p: ((self.score_of(p) or {"score": -1})["score"], self._qualities[p].sharpness))
+            self._twins.update({p: best for p in g if p != best})
+
+    def best_of(self, path):
+        """The best photo of a photo's group of near-duplicates (itself when it is the best), else None."""
+        twins = self._twins or {}
+        return twins.get(path) or (path if path in twins.values() else None)
+
+    def _section_paths(self):
+        mine = self._album_paths()
+        if self.section == "twins":
+            groups = {}
+            for p in mine:
+                if self.best_of(p):
+                    groups.setdefault(self.best_of(p), []).append(p)
+            return [p for best in sorted(groups) if len(groups[best]) > 1
+                    for p in sorted(groups[best], key=lambda p: (p != best, p))]
+        return sorted(p for p in mine if self.section_of(p) == self.section)
+
+    def poor_folders(self):
+        """[(folder, how many are worth deleting, of how many photos)], the fullest first."""
+        every, poor = {}, {}
+        for p in self._items:
+            f = str(Path(p).parent)
+            every[f] = every.get(f, 0) + 1
+            poor[f] = poor.get(f, 0) + (self.section_of(p) == "poor")
+        out = [(f, poor[f], n) for f, n in every.items() if poor[f] >= max(FOLDER_LEAST, FOLDER_SHARE * n)]
+        return sorted(out, key=lambda x: (-x[1], x[0]))
+
+    def select_folder(self, folder):
+        self.select(*(p for p in self._order if str(Path(p).parent) == folder))
+
+    def select_suggested(self):
+        """Every photo of the section; of near-duplicates, all but the best."""
+        self.select(*(p for p in self._order if self.section != "twins" or self.best_of(p) != p))
+
+    def not_this(self):
+        """The AI was wrong: the selected photos leave this section."""
+        paths = self._targets()
+        for path in paths:
+            if self.section == "twins":
+                best = self.best_of(path)
+                self._twins = {w: b for w, b in self._twins.items() if w != path and not (path == best and b == best)}
+                continue
+            v = self.score_of(path)
+            if v:
+                status = self._status(path)
+                self._drop(path, P.SCORE)
+                self._add(path, P.SCORE, {**v, "kind": "photo"}, self._items[path].score, status, "score")
+                self._props[path][-1].why_args = dict(by=v["by"], top=v["top"], top_by=v["top_by"])
+                kept = self.win.answers.get(path) or dict(words=self.kept(path), ideas=self.ideas(path))
+                self.win.answers.put(path, {**kept, "score": {**v, "kind": "photo"}})
+            else:
+                self._screens[path] = False
+        self._changed(rebuild=True)
+        self.win.mark_steps()
+
+    def _show_section(self):
+        """The bar's texts and buttons."""
+        if not self.section:
+            return
+        self.about.setText(tr(ABOUT[self.section]))
+        folders = self.poor_folders()[:8] if self.section == "poor" else []
+        parts = []
+        for folder, bad, n in folders:
+            b = QPushButton(f"{Path(folder).name}  {bad}/{n}")
+            b.setToolTip(tr("Selects the photos of {folder}").format(folder=folder))
+            b.setFocusPolicy(Qt.TabFocus)
+            b.clicked.connect(lambda _c=False, f=folder: self.select_folder(f))
+            parts.append(b)
+        self.folders_title.setText(tr("Folders where nearly everything is worth deleting"))
+        self.folders_title.setVisible(bool(folders))
+        self.folders.setVisible(bool(folders))
+        self.folders.set_parts(parts)
+        n = len(self.unsorted())
+        self.sort_button.setVisible(bool(n) and self.section != "twins" and self.win.settings["score_ai"] != "local")
+        self.sort_button.setText(ntr("Sort {n} photo done before…", "Sort {n} photos done before…", n).format(n=n))
+        self.sort_button.setToolTip(tr("The AI scored them before these sections existed. You see the cost first."))
+        self.suggest_button.setText(tr("Select all but the best") if self.section == "twins" else tr("Select all"))
+        self.suggest_button.setEnabled(bool(self._order))
+
+    # --- deleting, and the right-click menu
+    def menu(self):
+        n = len(self._targets())
+        m = QMenu(self)
+        m.addAction(tr("Open its folder"), self.open_folder)
+        if self.section:
+            m.addAction(tr("Not one of these: take it out"), self.not_this)
+        m.addSeparator()
+        m.addAction(self._delete_text(n) + "\t" + tr("Del"), self.delete)
+        return m
+
+    @staticmethod
+    def _delete_text(n):
+        return ntr("Delete {n} photo…", "Delete {n} photos…", n).format(n=n) if n else tr("Delete…")
+
+    def _right_click(self, pos):
+        if self.grid.itemAt(pos) and self._targets():
+            self.menu().exec(self.grid.viewport().mapToGlobal(pos))
+
+    def open_folder(self):
+        """The photo's folder in Windows Explorer, with the photo selected."""
+        import subprocess
+        if self._targets():
+            subprocess.Popen(["explorer", "/select,", self._targets()[0]])
+
+    def ask_delete(self, text):
+        return QMessageBox.question(self.win, tr("Delete"), text) == QMessageBox.Yes
+
+    def delete(self, confirm=None):
+        """The selected photos go to the Recycle Bin, after one question."""
+        paths, order = self._targets(), list(self._order)
+        if not paths:
+            return None
+        after = order[max(order.index(p) for p in paths) + 1:] + order[:order.index(paths[0])][::-1]
+        done = self.win.delete_files(paths, confirm or self.ask_delete)
+        nxt = next((p for p in after if p in self._order), None)
+        if done and nxt and not self._selected & set(paths):
+            self.select(nxt)
+        self.grid.setFocus()
+        return done
+
+    # --- answers of the AI kept from last time
+    def remember(self, items):
+        """Proposals from the answers not written yet; offer_remembered() then adds their keywords."""
+        self._remembered = {}
+        out = []
+        for it in items:
+            a = self.win.answers.get(it.path) if it.kind == "photo" else None
+            if a and a.get("score") and a["score"] != it.score:
+                self._remembered[str(it.path)] = (a.get("words") or [], a.get("ideas") or [])
+                out.append(proposal(str(it.path), a["score"], it.score, score.album_of(it)))
+        return out
+
+    def offer_remembered(self):
+        for path, (words, ideas) in self._remembered.items():
+            self.offer(path, words, ideas)
+        if self._remembered:
+            self._remembered = {}
+            self.win.set_proposals(self.win.proposals)
 
     def _panel(self):
         """The photo chosen: keywords, score, marks, and the two buttons that go on."""
@@ -346,6 +617,8 @@ class PhotosPage(QWidget):
 
     def shown(self, which=None):
         """The photos of the view chosen, in order."""
+        if self.section and which is None:
+            return self._section_paths()
         which = which or self.filter.value()
         if which in ("top5", "top10"):
             return self.top_paths(int(which[3:]))
@@ -468,6 +741,7 @@ class PhotosPage(QWidget):
         """Another folder is read: nothing known here applies any more."""
         self._offered, self._ideas = {}, {}
         self._thumbs, self._wanted = {}, []
+        self._twins, self._qualities, self._screens = None, {}, {}
         self.result.hide()
 
     def suggest(self, path, role):
@@ -520,7 +794,7 @@ class PhotosPage(QWidget):
 
     # --- on screen
     def retranslate(self):
-        self.title.setText(tr(self._title))
+        self.title.setText(tr(SECTIONS[self.section]) if self.section else tr(self._title))
         self.analyse_button.setText(tr("Analyse the photos…"))
         self.filter.set_texts([tr("All"), tr("To review"), tr("Top {n}").format(n=5), tr("Top {n}").format(n=10)])
         last = self.albums.count() - 1
@@ -592,11 +866,16 @@ class PhotosPage(QWidget):
         which = self.filter.value()
         self.empty.setText("" if not empty else
                            tr("No photo here yet. Choose a folder first.") if not self._items else
+                           tr("Nothing here.") if self.section else
                            tr("Nothing left to review here.") if which == "review" else
                            tr("No score yet. Press Analyse the photos: the best ones then show here."))
         self.grid.viewport().update()
+        self._show_section()
 
     def _refresh_buttons(self):
+        n = len(self._selected)
+        self.delete_button.setEnabled(bool(n))
+        self.delete_button.setText(self._delete_text(n))
         waiting = any(self.state(p) in ("pending", "failed") for p in self._order)
         if hasattr(self.win, "approve_all_button"):
             self.win.approve_all_button.setEnabled(waiting)
@@ -688,10 +967,22 @@ def question(win, est, already):
     return "\n".join(lines)
 
 
-def run(win, page, confirm=None, transport=None, compare=None):
+def ask_done(win, text):
+    """Photos already done: "skip", "again", or None to do nothing."""
+    box = QMessageBox(QMessageBox.Question, tr("Photos"), text, parent=win)
+    skip = box.addButton(tr("Skip them"), QMessageBox.AcceptRole)
+    again = box.addButton(tr("Do them again"), QMessageBox.DestructiveRole)
+    box.addButton(QMessageBox.Cancel)
+    box.setDefaultButton(skip)
+    box.exec()
+    return {skip: "skip", again: "again"}.get(box.clickedButton())
+
+
+def run(win, page, confirm=None, transport=None, compare=None, choose=None, again=False):
     """Looks at the photos of the chosen album (or of all of them), after a yes when something is sent.
     Keywords and scores become proposals. Returns how many photos were done, or None when nothing
-    was started."""
+    was started. Photos already done are skipped, unless choose(text) answers "again" or again names
+    them (a set of paths)."""
     members = page.members()
     chosen = page.current_album()
     albums = {k: v for k, v in members.items() if chosen is None or k == chosen}
@@ -701,6 +992,25 @@ def run(win, page, confirm=None, transport=None, compare=None):
     model = score.model_of(engine, win.settings["gemini_model"])
     fresh = {p.path for p in page.mine() if p.field == P.SCORE and p.status in LIVE and p.new["by"] == model}
     todo = {k: [i for i in v if score.needs(i, model) and str(i.path) not in fresh] for k, v in albums.items()}
+    ready = {str(i.path) for v in todo.values() for i in v}
+    done_before = [i for v in albums.values() for i in v if str(i.path) not in ready]
+    if done_before and not again and (choose or not confirm):
+        cost = score.estimate(done_before, [], engine, model).usd
+        text = ntr("{n} photo here was already done by the AI.", "{n} photos here were already done by the AI.",
+                   len(done_before)).format(n=len(done_before))
+        if engine != "local":
+            text += "\n" + tr("Skipping saves about {usd} US dollars.").format(usd=f"{cost:.2f}")
+        if any(str(i.path) in page.unsorted() for i in done_before):
+            text += "\n\n" + tr("Some were done before the sections existed (worth deleting, memes, screenshots, documents): "
+                               "doing them again sorts them too.")
+        answer = choose(text) if choose else ask_done(win, text)
+        if not answer:
+            return None
+        again = {str(i.path) for i in done_before} if answer == "again" else False
+    elif again:
+        ready = set()                               # only the ones named
+    if again:
+        todo = {k: [i for i in v if str(i.path) in ready or str(i.path) in again] for k, v in albums.items()}
     albums = {k: v for k, v in albums.items() if todo[k]}
     n = sum(map(len, todo.values()))
     page.result.setVisible(not n)
@@ -722,11 +1032,7 @@ def run(win, page, confirm=None, transport=None, compare=None):
         if not (confirm(text) if confirm else QMessageBox.question(win, tr("Photos"), text) == QMessageBox.Yes):
             return None
         yes = {k: ai.approve(e) for k, e in yes.items()}
-    dlg = QProgressDialog(tr("Looking at your photos…"), tr("Stop"), 0, n, win)
-    dlg.setWindowModality(Qt.WindowModal)
-    dlg.setMinimumDuration(0)
-    dlg.setAutoReset(False)
-    dlg.setAutoClose(False)
+    dlg = Busy(tr("Looking at your photos…"), tr("Stop"), 0, n, win)
     dlg.show()
     QApplication.processEvents()
     done, scored, errors, new, found, trouble = 0, 0, {}, [], {}, None
@@ -734,6 +1040,8 @@ def run(win, page, confirm=None, transport=None, compare=None):
     def progress(i, _total):
         dlg.setValue(done + i)
         QApplication.processEvents()
+    def keep(path, value, words, ideas):         # at once: an answer paid for is never lost
+        win.answers.put(path, dict(score=value, words=words, ideas=ideas))
     for album, items in albums.items():
         if engine == "local":
             model_here, index = win.tagger(), win.search_index()       # its keywords come from the search index
@@ -744,7 +1052,7 @@ def run(win, page, confirm=None, transport=None, compare=None):
                     found[str(i.path)] = ([tr(k) for k in index.keywords(i.path)], [])
                     i.ran.add("seen")
         else:
-            got, seen, bad = score.score(todo[album], yes[album], key, transport, progress, dlg.wasCanceled)
+            got, seen, bad = score.score(todo[album], yes[album], key, transport, progress, dlg.wasCanceled, keep)
             found.update(seen)
         done += len(todo[album])
         scored += len(got)
@@ -765,6 +1073,10 @@ def run(win, page, confirm=None, transport=None, compare=None):
             values = score.with_places(values, order, by)
             old = {str(i.path): i.score for i in items}
             new += [proposal(p, v, old[p], album) for p, v in values.items() if v != old[p]]
+            for p, v in values.items():             # with its place in the top
+                if v != old[p]:
+                    words, ideas = found.get(p) or ((win.answers.get(p) or {}).get("words") or [], page._ideas.get(p, ()))
+                    keep(p, v, words, list(ideas))
         if stopped:
             break
     dlg.close()
@@ -773,7 +1085,10 @@ def run(win, page, confirm=None, transport=None, compare=None):
     for path, (words, ideas) in found.items():
         page.offer(path, words, ideas)
     win.set_proposals(win.proposals)
+    if page._twins is not None:
+        page.find_twins()                           # the best of each group may have changed
     page._new_view()
+    win.mark_steps()
     said = [ntr("{n} photo done.", "{n} photos done.", scored).format(n=scored)]
     if errors:
         said.append(ntr("{n} photo could not be done: {error}", "{n} photos could not be done: {error}",

@@ -10,11 +10,11 @@ from PySide6.QtGui import QKeySequence, QShortcut, QImageReader, QPixmap
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
                                QFileDialog, QListWidget, QListWidgetItem, QTableView, QAbstractItemView,
                                QHeaderView, QComboBox, QMessageBox, QDialog, QDialogButtonBox, QSplitter,
-                               QProgressDialog, QTableWidget, QTableWidgetItem, QFrame, QStackedWidget, QCheckBox,
+                               QTableWidget, QTableWidgetItem, QFrame, QStackedWidget, QCheckBox,
                                QGridLayout, QScrollArea)
 from . import config, exif, i18n, journal as journal_mod, proposals as P, scan, settings, theme, writer
 from .i18n import tr, ntr, N_
-from .widgets import Flow, NavGroup, NavItem, Segments
+from .widgets import Busy, Flow, NavGroup, NavItem, Segments
 
 STATUS = {"pending": N_("To review"), "accepted": N_("Accepted"), "rejected": N_("Rejected"),
           "written": N_("Written"), "failed": N_("Failed")}
@@ -464,9 +464,7 @@ class PeoplePage(ReviewPage):
     def find_faces(self):
         if not self.win.items:
             return
-        dlg = QProgressDialog(tr("Loading the face model…"), tr("Stop"), 0, 0, self)
-        dlg.setWindowModality(Qt.WindowModal)
-        dlg.setMinimumDuration(0)
+        dlg = Busy(tr("Loading the face model…"), tr("Stop"), 0, 0, self)
         dlg.show()                       # at once: the model takes a while to load
         QApplication.processEvents()
         model = self.win.face_model()
@@ -950,12 +948,28 @@ class SettingsPage(QWidget):
         lay.addWidget(self.note)
         row = QHBoxLayout()
         row.addStretch(1)
+        self.coffee = QPushButton()
+        self.coffee.setObjectName("coffee")
+        self.coffee.clicked.connect(self.open_kofi)
         self.save_button = QPushButton()
         self.save_button.setObjectName("primary")
         self.save_button.clicked.connect(self.save)
         row.addWidget(self.save_button)
         lay.addLayout(row)
+        card, grid = card_grid()
+        self.coffee_text = QLabel()
+        self.coffee_text.setWordWrap(True)
+        grid.addWidget(self.coffee_text, 0, 0)
+        grid.addWidget(self.coffee, 0, 1)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 0)
+        lay.addWidget(card)
         lay.addStretch(1)
+
+    def open_kofi(self):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        QDesktopServices.openUrl(QUrl(config.KOFI_URL))
 
     def retranslate(self):
         from . import ai
@@ -983,6 +997,9 @@ class SettingsPage(QWidget):
                              "for keywords and a score keep their faces visible.")
                           .format(date=ai.PRICES_CHECKED))
         self.save_button.setText(tr("Save"))
+        self.coffee.setText("☕  " + tr("Buy me a coffee"))
+        self.coffee.setToolTip(tr("Open in your browser"))
+        self.coffee_text.setText(tr("Like {app}? You can support it with a coffee on Ko-fi.").format(app=config.APP))
         self.library.retranslate()
 
     def save(self):
@@ -1312,21 +1329,27 @@ class MainWindow(QMainWindow):
         rv.addSpacing(6)
         rv.addWidget(self.search_box)
         from .sortui import SORT_STEPS
+        from .photosui import SECTIONS
         self.nav = []
 
-        def item(icon, index, sub=False):
+        def item(icon, index, sub=False, section=None):
             n = NavItem(icon, index, sub)
-            n.clicked.connect(lambda: self.go(index))
+            n.section = section
+            n.clicked.connect(lambda: self.open_section(section) if index == self.PHOTOS else self.go(index))
             self.nav.append(n)
             return n
         self.nav_groups = [
-            NavGroup([item("folder", self.READ), item("photo", self.PHOTOS)]),
+            NavGroup([item("folder", self.READ), item("photo", self.PHOTOS)] +
+                     [item(None, self.PHOTOS, True, key) for key in SECTIONS]),
             NavGroup([item("date", 1), item("place", 2), item("people", 3)]),
             NavGroup([item("album", self.SORT)] + [item(None, self.SORT + n, True) for n in range(1, len(SORT_STEPS))] +
                      [item("journal", self.JOURNAL)])]
         for g in self.nav_groups:
             rv.addWidget(g)
         rv.addStretch(1)
+        self.coffee_row = NavItem("coffee")         # a link, not a page: it stays out of self.nav
+        self.coffee_row.clicked.connect(lambda: self.settings_page.open_kofi())
+        rv.addWidget(self.coffee_row)
         self.settings_button = item("settings", self.SETTINGS)
         rv.addWidget(self.settings_button)
         lay.addWidget(rail)
@@ -1443,6 +1466,8 @@ class MainWindow(QMainWindow):
         """Shows page i: the metadata steps, Settings, the start page, the sorting steps, search
         (the numbers above). The left pane shows the steps of the workflow you are in."""
         self.stack.setCurrentIndex(i)
+        if i != self.PHOTOS:
+            self.pages[self.PHOTOS - 1].set_section(None)
         if 0 <= i < len(STEPS) or self.SORT <= i < self.SORT + len(self.sort_pages):
             self.workflow = "sort" if i >= self.SORT else "metadata"
             self.stage = i - self.base()
@@ -1463,13 +1488,30 @@ class MainWindow(QMainWindow):
             self.update_sort_status()
         self.mark_steps()
 
+    def open_section(self, key):
+        """The Photos page, on all photos (None) or on one of its sections."""
+        self.go(self.PHOTOS)
+        self.pages[self.PHOTOS - 1].set_section(key)
+        self.mark_steps()
+
+    @property
+    def busy(self):
+        """The mask on screen while something long runs, or None."""
+        return Busy.now
+
     def mark_steps(self):
         """The menu: the open page is lit; each says how much waits there, or has its tick when done.
         The sorting steps show while you sort."""
         current = self.stack.currentIndex()
         flow = self.sort_flow
+        photos = self.pages[self.PHOTOS - 1]
+        counts = photos.counts()
         for n in self.nav:
             i, waiting, done = n.index, 0, False
+            if n.section:
+                n.setVisible(bool(photos._items))
+                n.show_state(i == current and photos.section == n.section, str(counts[n.section] or ""))
+                continue
             if n.sub:
                 n.setVisible(self.workflow == "sort")
             if i == self.PHOTOS:
@@ -1486,7 +1528,8 @@ class MainWindow(QMainWindow):
                 done = bool(flow and flow.plan) and self.sort_pages[i - self.SORT].done()
             elif i == self.SORT + len(self.sort_pages) - 1:
                 done = self.sort_pages[-1].done_run is not None
-            n.show_state(i == current, str(waiting) if waiting else "✓" if done else "")
+            n.show_state(i == current and not (i == self.PHOTOS and photos.section),
+                         str(waiting) if waiting else "✓" if done else "")
 
     def page_titles(self):
         """The steps of the current workflow, as shown."""
@@ -1510,14 +1553,16 @@ class MainWindow(QMainWindow):
     # --- language and labels
     def retranslate(self):
         self.setWindowTitle(f"ORB > {config.APP} {config.VERSION}")
+        from .photosui import SECTIONS
         from .sortui import SORT_STEPS
+        self.coffee_row.setText(tr("Buy me a coffee"))
         for g, name in zip(self.nav_groups, (tr("My photos"), tr("Complete"), tr("Organise"))):
             g.set_title(name)
         names = {self.READ: tr("Folder"), self.SORT: tr("Sort into albums"), self.JOURNAL: tr("Journal"),
                  self.SETTINGS: tr("Settings"), **{n: tr(PAGES[n - 1][0]) for n in range(1, len(PAGES) + 1)},
                  **{self.SORT + n: tr(SORT_STEPS[n]) for n in range(1, len(SORT_STEPS))}}
         for n in self.nav:
-            n.setText(names[n.index])
+            n.setText(tr(SECTIONS[n.section]) if n.section else names[n.index])
         self.brand.setToolTip(tr("Start page"))
         self.approve_all_button.setText(tr("Approve all"))
         self.search_box.setPlaceholderText(tr("Search…"))
@@ -1568,9 +1613,8 @@ class MainWindow(QMainWindow):
         flow.memes_folder = self.settings.get("memes_folder") or None
         dlg = None
         if show_progress:
-            dlg = QProgressDialog(tr("Reading your photos and videos…"), tr("Stop"), 0, 0, self)
-            dlg.setWindowModality(Qt.WindowModal)
-            dlg.setMinimumDuration(300)
+            dlg = Busy(tr("Reading your photos and videos…"), tr("Stop"), 0, 0, self)
+            dlg.show()
 
         def progress(done, total):
             if dlg:
@@ -1661,9 +1705,7 @@ class MainWindow(QMainWindow):
             return 0
         dlg = None
         if show_progress:      # shown at once: loading the image model alone takes a while
-            dlg = QProgressDialog(tr("Loading the image model…"), tr("Stop"), 0, 0, self)
-            dlg.setWindowModality(Qt.WindowModal)
-            dlg.setMinimumDuration(0)
+            dlg = Busy(tr("Loading the image model…"), tr("Stop"), 0, 0, self)
             dlg.show()
             QApplication.processEvents()
         model = self.tagger()
@@ -1699,6 +1741,9 @@ class MainWindow(QMainWindow):
 
     def close_databases(self):
         """Before the data folder moves: nothing may hold its files open."""
+        if getattr(self, "_answers", None):
+            self._answers.close()
+            self._answers = None
         for attr in ("_journal", "_face_index", "_folder_journal", "_search_index"):
             db = getattr(self, attr, None)
             if db is not None:
@@ -1766,9 +1811,7 @@ class MainWindow(QMainWindow):
         self.folder_label.setText(str(self.root))
         dlg = None
         if show_progress:
-            dlg = QProgressDialog(tr("Reading your photos and videos…"), tr("Stop"), 0, 0, self)
-            dlg.setWindowModality(Qt.WindowModal)
-            dlg.setMinimumDuration(0)
+            dlg = Busy(tr("Reading your photos and videos…"), tr("Stop"), 0, 0, self)
             dlg.show()                      # at once: listing a big folder takes a while before the count is known
             QApplication.processEvents()
 
@@ -1790,11 +1833,13 @@ class MainWindow(QMainWindow):
             QApplication.processEvents()
         photos = self.pages[self.PHOTOS - 1]
         photos.forget()
+        answered = photos.remember(self.items)      # answers of the AI not written yet
         found = gather(self.items)
         for p in found:
             if p.field == P.FAVOURITE:         # Google Photos' favourites: a suggestion on the Photos page, no more
                 photos.suggest(p.path, "Favourite")
-        self.set_proposals([p for p in found if p.field != P.FAVOURITE])
+        self.set_proposals([p for p in found if p.field != P.FAVOURITE] + answered)
+        photos.offer_remembered()
         if dlg:
             dlg.close()
         self.go(0)      # the summary stays in front; Next goes to the dates
@@ -1817,16 +1862,23 @@ class MainWindow(QMainWindow):
         ok = confirm(dlg) if confirm else dlg.exec() == QDialog.Accepted
         if not ok:
             return None
-        prog = QProgressDialog(tr("Writing…"), None, 0, len(plans), self)
-        prog.setWindowModality(Qt.WindowModal)
+        prog = Busy(tr("Writing…"), tr("Stop"), 0, len(plans), self)
+        prog.show()
 
         def progress(i, n):
             prog.setValue(i)
             QApplication.processEvents()
 
         size_of = lambda path: (items[str(path)].width, items[str(path)].height) if str(path) in items else (0, 0)
-        batch = writer.apply(plans, self.journal(), self.et, self.root or "", progress, size_of)
-        prog.close()
+        try:
+            batch = writer.apply(plans, self.journal(), self.et, self.root or "", progress, size_of, prog.wasCanceled)
+        except Exception as e:              # a full disk, a lost drive: say so, never stay behind the mask
+            self.status.setText(tr("Writing stopped: {error}").format(error=f"{type(e).__name__}: {e}"))
+            return None
+        finally:
+            prog.close()
+        left = [pl for pl in plans if pl.possible and not pl.message]           # stopped before their turn
+        plans = [pl for pl in plans if pl.possible is False or pl.message]
         for pl in plans:
             for p in pl.proposals:
                 p.result_args = pl.message_args
@@ -1838,10 +1890,19 @@ class MainWindow(QMainWindow):
         self._address_after_write(plans)
         done = sum(pl.message.startswith("Written") for pl in plans)
         text = ntr("{n} file written.", "{n} files written.", done).format(n=done)
-        failed = sum(not pl.message.startswith("Written") for pl in plans)
+        gone = [str(pl.path) for pl in plans if pl.gone]
+        self.answers.drop(str(pl.path) for pl in plans if pl.message.startswith("Written"))
+        failed = sum(not pl.message.startswith("Written") for pl in plans) - len(gone)
         if failed:
             text += "  " + ntr("{n} file not written: see the red State.", "{n} files not written: see the red State.",
                                failed).format(n=failed)
+        if gone:
+            text += "  " + ntr("{n} file was deleted or moved meanwhile: skipped.",
+                               "{n} files were deleted or moved meanwhile: skipped.", len(gone)).format(n=len(gone))
+            self.forget_files(gone)
+        if left:
+            text += "  " + ntr("Stopped: {n} file is still to write.", "Stopped: {n} files are still to write.",
+                               len(left)).format(n=len(left))
         if getattr(self.journal(), "copy_error", None):
             text += "  " + tr("The journal copy beside the photos could not be saved: {error}").format(
                 error=self.journal().copy_error)
@@ -1881,10 +1942,66 @@ class MainWindow(QMainWindow):
             self.go(self.stage)
 
     # --- Photos
-    def analyse_photos(self, confirm=None, transport=None, compare=None):
+    @property
+    def answers(self):
+        from .answers import Answers
+        if not getattr(self, "_answers", None):
+            self._answers = Answers()
+        return self._answers
+
+    def forget_files(self, paths):
+        """Files that are no longer there leave every page."""
+        paths = set(paths)
+        self.items = [i for i in self.items if str(i.path) not in paths]
+        self.set_proposals([p for p in self.proposals if p.path not in paths])
+        self.answers.drop(paths)
+        self.mark_steps()
+
+    def delete_files(self, paths, confirm):
+        """Sends files to the Recycle Bin after confirm(text) says yes. Folders left empty go too, never
+        the one you chose. Returns how many are gone, or None after a no."""
+        from . import moves
+        there = [p for p in paths if Path(p).exists()]
+        if there:
+            box = []
+
+            def ask(text):
+                if not confirm(text):
+                    return False
+                box.append(Busy(tr("Moving to the Recycle Bin…"), tr("Stop"), 0, len(there), self))
+                box[0].show()
+                return True
+
+            def progress(n, _total):
+                box[0].setValue(n)
+                QApplication.processEvents()
+            try:
+                if moves.delete(there, self.journal(), ask, self.root or "", progress,
+                                lambda: box[0].wasCanceled(), sidecars=True) is None:
+                    return None
+            finally:
+                if box:
+                    box[0].close()
+        gone = [p for p in paths if not Path(p).exists()]
+        for folder in {Path(p).parent for p in gone}:
+            if self.root and folder != Path(self.root):
+                try:
+                    folder.rmdir()              # only ever an empty one
+                except OSError:
+                    pass
+        self.forget_files(gone)
+        self.journal_page.reload()
+        text = ntr("{n} file in the Recycle Bin.", "{n} files in the Recycle Bin.", len(gone)).format(n=len(gone))
+        if len(gone) < len(paths):
+            text += "  " + ntr("{n} file could not be deleted.", "{n} files could not be deleted.",
+                               len(paths) - len(gone)).format(n=len(paths) - len(gone))
+        self.status.setText(text)
+        return len(gone)
+
+    def analyse_photos(self, confirm=None, transport=None, compare=None, choose=None, again=False):
         """Keywords, scores and suggested marks for the album chosen on the Photos page (photosui.run)."""
         from . import photosui
-        return photosui.run(self, self.pages[self.PHOTOS - 1], confirm, transport, compare)
+        return photosui.run(self, self.pages[self.PHOTOS - 1], confirm, transport, compare, choose, again)
 
     # --- AI for places
     def ask_ai(self, confirm=None, transport=None):
@@ -1912,8 +2029,7 @@ class MainWindow(QMainWindow):
         if not yes:
             return None
         approval = ai.approve(est)
-        dlg = QProgressDialog(tr("Asking {ai}…").format(ai=label), tr("Stop"), 0, len(todo), self)
-        dlg.setWindowModality(Qt.WindowModal)
+        dlg = Busy(tr("Asking {ai}…").format(ai=label), tr("Stop"), 0, len(todo), self)
 
         def progress(done, total):
             dlg.setValue(done)

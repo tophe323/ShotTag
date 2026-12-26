@@ -57,6 +57,9 @@ WHY = {
     "name_outside": N_("The file says {old_day}. Its name says {new_day}, which fits the folder “{folder}”."),
     "folder_place": N_("From the folder name “{text}”: {place}."),
     "folder_places": N_("From the folder name “{text}”: {place}. Also named: {others}."),
+    "sequence": N_("The video clock is {shift} off from the photos. The file numbers show it: {files}."),
+    "between": N_("Estimated from the file numbers: {files}."),
+    "clock": N_("The camera's clock was wrong. Its files move together, so their order and the time between them stay."),
     "telemetry": N_("From the camera's own GPS track, copied where other programs read it."),
     "neighbour": N_("Taken {minutes} min from {file}, which has a position."),
     "scenery": N_("Recognised from the scenery by {ai}: {place}."),
@@ -124,8 +127,15 @@ def _near(fd, day, reach):
 def propose_dates(items):
     """From the date in the file's own name, then from its folders. The folder decides when they
     are far apart: the name of a scanned print says when it was scanned."""
-    out = []
+    from . import sequence
+    out, numbered = [], sequence.dates(items)
     for it in items:
+        if str(it.path) in numbered:        # a GoPro's files date each other
+            found = numbered[str(it.path)]
+            if found:
+                out.append(Proposal(str(it.path), DATE, found[0].strftime("%Y:%m:%d %H:%M:%S"), it.date, found[1],
+                                    found[2], group=it.folder))
+            continue
         fd, _place, where = folderdate.for_path(it.above + it.rel_dirs)
         named = filedate.parse(it.path.name)
         cur = parse_date(it.date)

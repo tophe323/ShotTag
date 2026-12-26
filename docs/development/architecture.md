@@ -42,7 +42,7 @@ flowchart LR
 | --- | --- |
 | `ui.py` | The window: a dark menu (folder, photos, dates, places, people, albums, journal, settings), the start page, the review tables, Settings, and the dry run dialog. |
 | `theme.py` | The only place for a colour. The ORB look, light and dark: palettes, stylesheet, `apply_theme`, status pills, table setup. |
-| `widgets.py` | Small parts drawn by ShotTag: outline icons, menu entries, segments, mark tiles, score bars. |
+| `widgets.py` | Small parts drawn by ShotTag: outline icons, menu entries, segments, mark tiles, score bars, and `Busy`, the mask with the progress box. |
 | `scan.py` | Walks a folder and its subfolders, photos first, and reads date, position, rating, people and face regions in batches of 250 files. A sidecar beside a file counts as part of it. Reads GoPro and DJI GPS tracks of videos that have no position in their tags. |
 | `exif.py` | One ExifTool process kept open (`-stay_open`). A write that ExifTool only partly did counts as failed. |
 | `folderdate.py` | Dates and place text out of folder names, in French, English, Dutch, Spanish, German and Italian. |
@@ -53,7 +53,9 @@ flowchart LR
 | `people.py` | The face index (`faces.sqlite`), groups of unnamed faces, and proposals for named people. |
 | `ai.py` | The scenery question to Gemini or Claude: prices, cost estimate, the approval it needs, the image that is sent (faces covered, no metadata). |
 | `score.py` | Photo scores: the question, the score's arithmetic, which folder is an album, the cost of both steps, the calls to Claude and Gemini, the comparison that sets the top, and the engine on this computer. |
-| `photosui.py` | The Photos page: the grid, the photo chosen with its keywords, score and marks, the question before anything is sent, and the analysis run. |
+| `sequence.py` | Dates in a GoPro folder: the file numbers place each video between the photos, so a clock that is hours off, a missing date or a wrong year is found and corrected as a whole. |
+| `answers.py` | The AI's answers not written yet (`answers.sqlite`, by path, size and time), so an answer paid for survives a close and is not asked for twice. |
+| `photosui.py` | The Photos page and its sections (`SECTIONS`), deleting, the grid, the photo chosen with its keywords, score and marks, the question before anything is sent, and the analysis run. |
 | `takeout.py` | Finds each file's Google Takeout JSON despite Takeout's name quirks and turns it into proposals. |
 | `writer.py` | Dry run (`plan`), write with read-back and journal (`apply`), and `undo`. |
 | `journal.py` | SQLite journal: each file's old values, hashes before and after, the sidecar's old bytes, or for an in-file write only the byte range that changed (no copy of the file). After each batch, the folder's batches are copied to `.shottag/journal.sqlite` beside the photos. |

@@ -1,5 +1,7 @@
 # ShotTag
 
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/tophe323)
+
 ShotTag writes who is in your photos, which ones are favourites, and when and where they
 were taken, into the files themselves. It is meant for people moving their library out of
 Google Photos who want to keep that information in their own files.
@@ -12,7 +14,9 @@ have seen the list and said yes.
 
 - **Dates**, from the date and time in the file name (`IMG_20240216_093441.jpg`), then from folder names: "2022-05 - Malaga & Barcelona", "Été 2015", "13-20 juillet 2019",
   "Noël 2010", "Scans 1980s". A file with no date, a camera clock that was never set (2000-01-01)
-  or a scan dated the day it was scanned gets a proposal.
+  or a scan dated the day it was scanned gets a proposal. In a GoPro folder, the numbers in the file names say
+  where each video belongs between the photos: a video clock that is hours off is corrected by that
+  difference, and a camera set to the wrong year moves as a whole, so the order and times stay.
 - **Places**, offline first: from a photo taken within the hour in the same folder, from a GoPro's
   own GPS track, or from the town in the folder name (GeoNames, no internet needed).
   For photos still without a place, you can ask Google Gemini (default) or Anthropic Claude.
@@ -79,6 +83,19 @@ What you approve is written like any other change: the keywords, `shottag:Role` 
 when nobody is in the photo), `ScoreEmotion`, `ScoreBy` (the model), `Top` (the place, 1 to 10) and
 `TopBy`. Favourite also gives the photo five stars. A score alone never touches the stars. Scores
 from different models do not compare, so changing engine scores the album again.
+
+The menu lists five sections under Photos: Worth deleting, Memes, Screenshots, Near-duplicates and
+Documents (receipts, tickets, labels, signs). The AI puts a photo in one of them during the same look
+(`shottag:Kind`); near-duplicates are found on this computer, with the best shot of each group first.
+Worth deleting also names the folders where nearly everything is. If the AI is wrong, right-click and take
+the photo out.
+
+Right-click a photo to open its folder or delete it; the Delete key works too, on one photo or
+several (Ctrl, Shift). ShotTag asks once, then sends them to the Recycle Bin. Nothing is ever deleted by itself.
+
+Photos the AI already looked at are skipped unless you ask to do them again. Each answer is kept on this
+computer as soon as it arrives, so closing the app before Write loses nothing. A file deleted or
+moved while ShotTag writes is skipped, and the rest goes on.
 
 The search box finds pictures by keywords, people, place, album, words like "cat on a sofa", and
 the text inside them (a number plate, a sign). For that, its page reads the folder once, on this

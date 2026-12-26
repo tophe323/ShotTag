@@ -179,22 +179,30 @@ def _recycle(paths):
     return ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op)) == 0 and not op.fAnyOperationsAborted
 
 
-def delete(files, journal, confirm, root=""):
+def delete(files, journal, confirm, root="", progress=None, cancelled=lambda: False, sidecars=False):
     """Sends files to the Recycle Bin after confirm(text) says yes. Returns the batch id, or None
-    when you said no. Files on a drive without a Recycle Bin are not deleted."""
+    when you said no. Files on a drive without a Recycle Bin are not deleted.
+    With sidecars, the .xmp file beside a deleted photo goes with it."""
     files = [Path(f) for f in files]
     binless = [f for f in files if not has_recycle_bin(f)]
     text = tools_text_delete(len(files) - len(binless), len(binless))
     if not confirm(text):
         return None
     batch = journal.new_batch("delete", root)
-    for f in files:
+    for n, f in enumerate(files):
+        if progress:
+            progress(n, len(files))
+        if cancelled():
+            break
         if f in binless:
             journal.add_move(batch, src=str(f), dst="", status="no_recycle_bin")
             continue
         size = f.stat().st_size if f.exists() else None
         ok = _recycle([f]) and not f.exists()
         journal.add_move(batch, src=str(f), dst="Recycle Bin", size=size, status="recycled" if ok else "failed")
+        side = f.with_name(f.name + ".xmp")
+        if sidecars and ok and side.exists():
+            journal.add_move(batch, src=str(side), dst="Recycle Bin", status="recycled" if _recycle([side]) else "failed")
     return batch
 
 

@@ -366,7 +366,41 @@ MESSAGES = {
         'Écrire…',
     'nobody, not counted':
         'personne, non compté',
+    'Best': 'Meilleure',
+    'Blurred, dark, accidental or very low-scored photos. A photo you marked, as Favourite for instance, never shows here.': "Photos floues, sombres, prises par accident ou très mal notées. Une photo que vous avez marquée, comme Favori par exemple, n'apparaît jamais ici.",
+    'Buy me a coffee': 'Offrez-moi un café',
+    'Comparing photos taken moments apart…': 'Comparaison des photos prises à quelques instants…',
+    'Del': 'Suppr',
+    'Delete…': 'Supprimer…',
+    'Do them again': 'Les refaire',
+    'Documents': 'Documents',
+    'Estimated from the file numbers: {files}.': "Estimée d'après les numéros de fichiers : {files}.",
+    'Folders where nearly everything is worth deleting': 'Dossiers où presque tout est à supprimer',
+    'Like {app}? You can support it with a coffee on Ko-fi.': 'Vous aimez {app} ? Vous pouvez le soutenir avec un café sur Ko-fi.',
+    'Memes, forwarded pictures and greeting cards.': 'Mèmes, images transférées et cartes de vœux.',
+    'Moving to the Recycle Bin…': 'Envoi à la Corbeille…',
+    'Near-duplicates': 'Quasi-doublons',
+    'Not one of these: take it out': 'Pas à sa place ici : retirer de la liste',
+    'Nothing here.': 'Rien ici.',
+    'Open in your browser': 'Ouvrir dans votre navigateur',
+    'Open its folder': 'Ouvrir son dossier',
+    'Pictures of a phone or computer screen.': "Images d'un écran de téléphone ou d'ordinateur.",
+    'Receipts, tickets, labels, menus, signs: photographed to remember what they say.': "Tickets de caisse, billets, étiquettes, menus, panneaux : photographiés pour retenir ce qu'ils disent.",
+    'Select all': 'Tout sélectionner',
+    'Select all but the best': 'Tout sélectionner sauf la meilleure',
+    'Selects the photos of {folder}': 'Sélectionne les photos de {folder}',
+    'Shots of the same scene taken moments apart. The best of each group comes first.': 'Prises de la même scène à quelques instants. La meilleure de chaque groupe vient en premier.',
+    'Skip them': 'Les passer',
+    'Skipping saves about {usd} US dollars.': 'Les passer économise environ {usd} dollars US.',
+    'Some were done before the sections existed (worth deleting, memes, screenshots, documents): doing them again sorts them too.': "Certaines ont été analysées avant l'arrivée des sections (à supprimer, mèmes, captures d'écran, documents) : les refaire les trie aussi.",
+    'The AI scored them before these sections existed. You see the cost first.': "L'IA les a notées avant l'arrivée de ces sections. Vous voyez d'abord le coût.",
+    "The camera's clock was wrong. Its files move together, so their order and the time between them stay.": "L'horloge de l'appareil était fausse. Ses fichiers sont décalés ensemble : leur ordre et le temps entre eux restent.",
+    'The video clock is {shift} off from the photos. The file numbers show it: {files}.': "L'horloge des vidéos a {shift} d'écart avec les photos. Les numéros de fichiers le montrent : {files}.",
+    'Worth deleting': 'À supprimer',
+    'Writing stopped: {error}': "L'écriture s'est arrêtée : {error}",
+    'Skipped: the file was deleted or moved meanwhile.': 'Passé : le fichier a été supprimé ou déplacé entre-temps.',
 }
+
 
 PLURALS = {
     'Send {n} photo to {ai} ({model})?': ('Envoyer {n} photo à {ai} ({model}) ?', 'Envoyer {n} photos à {ai} ({model}) ?'),
@@ -408,4 +442,18 @@ PLURALS = {
         ("{n} photo n'a pas pu être analysée : {error}", "{n} photos n'ont pas pu être analysées : {error}"),
     '{n} photo done.':
         ('{n} photo analysée.', '{n} photos analysées.'),
+    'Stopped: {n} file is still to write.':
+        ('Arrêté : {n} fichier reste à écrire.', 'Arrêté : {n} fichiers restent à écrire.'),
+    '{n} file was deleted or moved meanwhile: skipped.':
+        ('{n} fichier a été supprimé ou déplacé entre-temps : passé.', '{n} fichiers ont été supprimés ou déplacés entre-temps : passés.'),
+    'Sort {n} photo done before…':
+        ('Trier {n} photo déjà analysée…', 'Trier {n} photos déjà analysées…'),
+    'Delete {n} photo…':
+        ('Supprimer {n} photo…', 'Supprimer {n} photos…'),
+    '{n} photo here was already done by the AI.':
+        ("{n} photo ici a déjà été analysée par l'IA.", "{n} photos ici ont déjà été analysées par l'IA."),
+    '{n} file could not be deleted.':
+        ("{n} fichier n'a pas pu être supprimé.", "{n} fichiers n'ont pas pu être supprimés."),
+    '{n} file in the Recycle Bin.':
+        ('{n} fichier dans la Corbeille.', '{n} fichiers dans la Corbeille.'),
 }

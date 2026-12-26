@@ -32,10 +32,11 @@ SIDE = 1000
 FINALISTS = 25            # photos compared side by side, per album
 TOP = 10
 GIVE_UP = 5               # failures in a row (a wrong key, no network): the rest is not tried
-PROMPT_TOKENS, LABEL_TOKENS = 700, 10
+PROMPT_TOKENS, LABEL_TOKENS = 850, 10
 # Answer length, with the model's reasoning, which is billed as output: usual, and the most allowed
 SCORE_OUTPUT, SCORE_MAX = 360, 2000
 WORDS = 8                 # keywords kept per photo, at most
+KINDS = ("photo", "poor", "meme", "screenshot", "document")
 IDEAS = ("Favourite", "Wallpaper", "Print")        # the marks the AI may suggest
 COMPARE_OUTPUT, COMPARE_MAX = 3000, 16000
 
@@ -54,7 +55,13 @@ proper nouns. Only what you can see. Never guess who a person is, nor anyone's o
 Use the whole scale: 12 is an ordinary snapshot, 20 is a photo worth framing, 24 or 25 is rare.
 Set people_visible to false when nobody recognisable as a person is part of the subject; people is then 0.
 
-3. marks: what this photo is good for, often nothing: "Favourite" when it is among the best a family would keep,
+3. kind, exactly one: "meme" for a joke picture, a forwarded image or a greeting card made to be shared;
+"screenshot" for a picture of a phone or computer screen; "document" for a receipt, ticket, bill, form, label, menu,
+sign or parking spot photographed only to remember what it says; "poor" for a photo nobody would miss: accidental,
+blurred beyond use, black, blank, of a pocket or of nothing; "photo" for everything else. A plain, dull or slightly
+blurred photo with people or a memory in it is a "photo".
+
+4. marks: what this photo is good for, often nothing: "Favourite" when it is among the best a family would keep,
 "Wallpaper" when it would look good behind the icons of a screen (landscape format, calm areas, no close-up face),
 "Print" when it is sharp and strong enough to frame.
 
@@ -68,9 +75,10 @@ SCHEMA = {
         "people_visible": {"type": "boolean"},
         "people": {"type": "integer"},
         "emotion": {"type": "integer"},
+        "kind": {"type": "string", "enum": list(KINDS)},
         "marks": {"type": "array", "items": {"type": "string", "enum": list(IDEAS)}},
     },
-    "required": ["keywords", "technique", "composition", "people_visible", "people", "emotion", "marks"],
+    "required": ["keywords", "technique", "composition", "people_visible", "people", "emotion", "kind", "marks"],
     "additionalProperties": False,
 }
 COMPARE_PROMPT = """These {total} photos are the best of one family album. Choose the {n} that show the album at its best,
@@ -122,7 +130,8 @@ def from_answer(a, by):
         raise ValueError("people_visible is missing")
     p = part("people") if a["people_visible"] else None
     total = t + c + e + p if p is not None else round((t + c + e) * 100 / 75)
-    return dict(score=total, technique=t, composition=c, people=p, emotion=e, by=by, top=None, top_by=None)
+    return dict(score=total, technique=t, composition=c, people=p, emotion=e, by=by, top=None, top_by=None,
+                **({"kind": a["kind"]} if a.get("kind") in KINDS else {}))
 
 
 def needs(item, by):
@@ -235,8 +244,8 @@ def claude_compare(key, model, jpegs, n):
 TRANSPORTS = {"claude": claude_score, "gemini": gemini_score}
 
 
-def score(items, approval, key, call=None, progress=None, cancelled=lambda: False):
-    """Looks at each approved photo. Returns ({path: score}, {path: (keywords, ideas)}, {path: error})."""
+def score(items, approval, key, call=None, progress=None, cancelled=lambda: False, answered=None):
+    """Looks at each approved photo; answered(path, score, keywords, ideas) hears each answer at once. Returns ({path: score}, {path: (keywords, ideas)}, {path: error})."""
     if not isinstance(approval, ai.Approval):
         raise ai.NotApproved("No approved estimate: nothing is sent.")
     est = approval.estimate
@@ -254,6 +263,8 @@ def score(items, approval, key, call=None, progress=None, cancelled=lambda: Fals
             out[str(it.path)] = from_answer(a, est.model)
             seen[str(it.path)] = (words_of(a), ideas_of(a))
             row = 0
+            if answered:
+                answered(str(it.path), out[str(it.path)], *seen[str(it.path)])
         except Exception as e:
             errors[str(it.path)] = f"{type(e).__name__}: {e}"
             row += 1

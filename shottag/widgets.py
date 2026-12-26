@@ -1,9 +1,10 @@
 """The parts of the ORB look that Qt does not have: the menu's rows and groups, the Auto / Light / Dark
 switch, keyword chips, the marks, the score. Each paints with theme.c(), so it follows the look."""
-from PySide6.QtCore import QByteArray, QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QByteArray, QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton,
+                               QSizePolicy, QVBoxLayout, QWidget)
 from .theme import c
 
 # One outline set: 24 x 24, stroke 1.8
@@ -15,6 +16,7 @@ ICONS = {
     "people": "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 3-6 6-6s6 2 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14c2 .8 3 3 3 6",
     "album": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
     "journal": "M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4M12 8v4l3 2",
+    "coffee": "M4 9h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h2a2.5 2.5 0 0 1 0 5h-2M8 3v3M13 3v3",
     "settings": "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
     "Favourite": "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z",
     "Wallpaper": "M3 5h18v11H3zM9 20h6M12 16v4",
@@ -50,6 +52,7 @@ class NavItem(QPushButton):
     def __init__(self, icon=None, index=0, sub=False):
         super().__init__()
         self.icon_name, self.index, self.sub = icon, index, sub
+        self.section = None                 # a section of the Photos page, for its rows
         self.on, self.note = False, ""
         self.setFixedHeight(32)
         self.setCursor(Qt.PointingHandCursor)
@@ -295,3 +298,85 @@ class Picture(QWidget):
             return
         s = self.pixmap.size().scaled(self.size(), Qt.KeepAspectRatio)
         p.drawPixmap(QRect((self.width() - s.width()) // 2, (self.height() - s.height()) // 2, s.width(), s.height()), self.pixmap)
+
+
+class Busy(QDialog):
+    """What the app is doing now: a mask over the whole window and a big box in the middle. Nothing else
+    can be clicked meanwhile. Same calls as Qt's QProgressDialog."""
+    now = None                              # the one on screen
+
+    def __init__(self, text, stop, low, high, win):
+        super().__init__(win, Qt.Dialog | Qt.FramelessWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setWindowModality(Qt.WindowModal)
+        self._stopped = self._over = False
+        Busy.now = self
+        self.card = QFrame()
+        self.card.setObjectName("card")
+        self.card.setFixedSize(600, 250)
+        self.label, self.count = QLabel(text), QLabel()
+        self.label.setObjectName("title")
+        self.label.setWordWrap(True)
+        self.count.setObjectName("hint")
+        for x in (self.label, self.count):
+            x.setAlignment(Qt.AlignCenter)
+        self.bar = QProgressBar()
+        self.bar.setFixedHeight(26)
+        self.bar.setRange(low, high)
+        self.stop_button = QPushButton(stop or "")
+        self.stop_button.setVisible(bool(stop))
+        self.stop_button.clicked.connect(self.cancel)
+        lay = QVBoxLayout(self.card)
+        lay.setContentsMargins(32, 24, 32, 22)
+        lay.setSpacing(12)
+        lay.addWidget(self.label, 1)
+        lay.addWidget(self.bar)
+        lay.addWidget(self.count)
+        lay.addWidget(self.stop_button, 0, Qt.AlignCenter)
+        outer = QVBoxLayout(self)
+        outer.addWidget(self.card, 0, Qt.AlignCenter)
+        top = win.window()
+        self.setGeometry(QRect(top.mapToGlobal(QPoint(0, 0)), top.size()))
+
+    def paintEvent(self, _ev):
+        shade = QColor(Qt.black)
+        shade.setAlphaF(0.5)
+        QPainter(self).fillRect(self.rect(), shade)
+
+    def setLabelText(self, text):
+        self.label.setText(text)
+
+    def setMaximum(self, n):
+        self.bar.setMaximum(n)
+
+    def setValue(self, n):
+        self.bar.setValue(n)
+        top = self.bar.maximum()
+        self.count.setText(f"{n} / {top}" if top else "")
+
+    def cancel(self):
+        if not self.stop_button.isHidden():
+            self._stopped = True
+            self.stop_button.setEnabled(False)
+
+    def wasCanceled(self):
+        return self._stopped
+
+    def reject(self):                       # Escape is no way to stop a long job by accident
+        pass
+
+    def close(self):
+        self._over = True
+        if Busy.now is self:
+            Busy.now = None
+        done = super().close()
+        self.deleteLater()
+        QApplication.processEvents()
+        return done
+
+    def closeEvent(self, ev):
+        if self._over:
+            ev.accept()                     # not QDialog's own: it asks reject(), which does nothing here
+        else:                               # Alt+F4
+            ev.ignore()
+            self.cancel()

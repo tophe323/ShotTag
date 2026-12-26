@@ -483,8 +483,11 @@ def test_a_photo_left_to_review_is_not_written_and_the_others_keep_their_place(w
     page.skip()
     window.write_accepted(confirm=lambda d: True)
     window.load_folder(window.lib, show_progress=False)
-    assert second not in page.top_paths()
-    assert [page.place(p) for p in page.top_paths()] == [1, 3, 4, 5, 6]
+    in_files = {p: page._items[p].score for p in page._items}
+    assert in_files.pop(second) is None                               # nothing in its file
+    assert sorted(v["top"] for v in in_files.values() if v) == [1, 3, 4, 5, 6]
+    assert page.state(second) == "pending" and page.place(second) == 2      # its answer waits for a review
+    assert [page.place(p) for p in page.top_paths()] == [1, 2, 3, 4, 5, 6]
 
 
 def test_the_local_engine_asks_nothing_and_needs_no_key(window, monkeypatch):

@@ -20,6 +20,7 @@ class Item:
     width: int = 0
     height: int = 0
     orientation: int = 1
+    duration: float = 0.0      # a video's length, in seconds
     track_gps: tuple = None    # first fix of a camera's own GPS track (GoPro, DJI), not yet in the container tags
     keywords: list = field(default_factory=list)       # IPTC Keywords and XMP dc:subject, merged
     hierarchical: list = field(default_factory=list)   # XMP lr:hierarchicalSubject (Lightroom)
@@ -155,6 +156,8 @@ def apply_meta(item, m):
     o = m.get("Orientation")
     if isinstance(o, int) and 1 <= o <= 8:
         item.orientation = o
+    if isinstance(m.get("Duration"), (int, float)):
+        item.duration = float(m["Duration"])
     w, h = m.get("ImageWidth"), m.get("ImageHeight")
     if isinstance(w, (int, float)) and isinstance(h, (int, float)):
         item.width, item.height = int(w), int(h)
@@ -193,7 +196,8 @@ def apply_meta(item, m):
         whole = lambda k: int(m[k]) if str(m.get(k, "")).isdigit() else None
         item.score = dict(score=whole("Score"), technique=whole("ScoreTechnique"), composition=whole("ScoreComposition"),
                           people=whole("ScorePeople"), emotion=whole("ScoreEmotion"), by=str(m.get("ScoreBy") or ""),
-                          top=whole("Top"), top_by=str(m["TopBy"]) if m.get("TopBy") else None)
+                          top=whole("Top"), top_by=str(m["TopBy"]) if m.get("TopBy") else None,
+                          **({"kind": str(m["Kind"])} if m.get("Kind") else {}))
     for d in _list(m.get("Done")):
         if str(d) not in item.done:
             item.done = item.done + [str(d)]

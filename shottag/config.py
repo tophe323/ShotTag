@@ -1,7 +1,7 @@
 """Fixed rules of the tool. Not user settings."""
 from pathlib import Path
 APP = "ShotTag"
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 
 # ShotTag's mark in each file it writes (XMP-shottag:Done): the analyses the file has been through,
 # each with a number raised when that analysis changes enough to be worth running again on files
@@ -26,7 +26,7 @@ FAVOURITE_RATING = 5
 CAMERA_DEFAULT_DATES = {"1970:01:01", "1980:01:01", "2000:01:01", "2001:01:01", "2002:01:01", "2004:01:01"}
 
 READ_TAGS = ["EXIF:DateTimeOriginal", "EXIF:CreateDate", "XMP-exif:DateTimeOriginal", "XMP-photoshop:DateCreated",
-             "QuickTime:CreateDate", "Keys:CreationDate", "Composite:GPSLatitude", "Composite:GPSLongitude",
+             "QuickTime:CreateDate", "QuickTime:Duration", "Keys:CreationDate", "Composite:GPSLatitude", "Composite:GPSLongitude",
              "XMP-exif:GPSLatitude", "XMP-exif:GPSLongitude", "UserData:GPSCoordinates", "Keys:GPSCoordinates",
              "XMP-xmp:Rating", "XMP-iptcExt:PersonInImage", "XMP-mwg-rs:RegionInfo",
              "File:ImageWidth", "File:ImageHeight", "Composite:ImageSize", "EXIF:Orientation", "File:FileType",
@@ -48,7 +48,8 @@ READ_TAGS = ["EXIF:DateTimeOriginal", "EXIF:CreateDate", "XMP-exif:DateTimeOrigi
              # the photo's score, its four parts, its place in the album's top, and who gave them (score.py)
              "XMP-shottag:Score", "XMP-shottag:ScoreTechnique", "XMP-shottag:ScoreComposition",
              "XMP-shottag:ScorePeople", "XMP-shottag:ScoreEmotion", "XMP-shottag:ScoreBy",
-             "XMP-shottag:Top", "XMP-shottag:TopBy"]
+             "XMP-shottag:Top", "XMP-shottag:TopBy", "XMP-shottag:Kind"]
+KOFI_URL = "https://ko-fi.com/tophe323"
 # Formats where ShotTag also writes the old IPTC block (keywords, place text), as Lightroom does
 IPTC_EXT = {".jpg", ".jpeg", ".tif", ".tiff"}
 SCAN_CHUNK = 250
