@@ -163,33 +163,38 @@ class FaceIndex:
         return [r[0] for r in self.db.execute("SELECT DISTINCT name FROM faces WHERE name IS NOT NULL ORDER BY name")]
 
     def unknown_groups(self, limit=None, ignored=False):
-        """Unnamed faces grouped by likeness, biggest group first: [[face meta, ...], ...]. Faces you
-        ignored, and the ones more like them than like anyone named, are left out; ignored=True gives
-        only those."""
+        """Unnamed faces grouped by likeness, biggest group first: [[face meta, ...], ...]. Left out:
+        faces already proposed as someone (faces_of has them), faces you ignored, and the ones more
+        like them than like anyone named. ignored=True gives only the ignored ones."""
         meta, embs = self.all()
         idx = [i for i, m in enumerate(meta) if not m["name"]]
         mine = self.ignored()
         rows = [i for i in idx if meta[i]["id"] in mine]
-        out = set(rows)
+        out, proposed = set(rows), set()
+        named = [i for i, m in enumerate(meta) if m["name"]]
+        other = np.full(len(idx), -1.0)
+        if named and idx:
+            sims, no = embs[idx] @ embs[named].T, self.rejected()
+            other = sims.max(1)
+            proposed = {i for i, s, j in zip(idx, other, sims.argmax(1))
+                        if s >= F.MATCH and meta[named[j]]["name"] not in no.get(meta[i]["id"], ())}
         if rows:
             like = (embs[idx] @ embs[rows].T).max(1)
-            named = [i for i, m in enumerate(meta) if m["name"]]
-            other = (embs[idx] @ embs[named].T).max(1) if named else np.full(len(idx), -1.0)
             out |= {i for i, a, b in zip(idx, like, other) if a >= F.MATCH and a > b}
-        idx = [i for i in idx if (i in out) == ignored]
+        idx = [i for i in idx if (i in out if ignored else i not in out and i not in proposed)]
         idx.sort(key=lambda i: -meta[i]["score"])
-        cents, groups = [], []
+        cents, groups = np.empty((len(idx), embs.shape[1] if len(idx) else 0), "float32"), []
         for i in idx:
             e = embs[i]
-            if cents:
-                sims = np.stack(cents) @ e
+            if groups:
+                sims = cents[:len(groups)] @ e
                 j = int(sims.argmax())
                 if sims[j] >= F.MATCH:
                     groups[j].append(i)
                     c = embs[groups[j]].mean(0)
                     cents[j] = c / np.linalg.norm(c)
                     continue
-            cents.append(e.copy())
+            cents[len(groups)] = e
             groups.append([i])
         groups.sort(key=len, reverse=True)
         out = [[meta[i] for i in g] for g in groups]

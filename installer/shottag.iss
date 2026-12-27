@@ -1,7 +1,7 @@
 ; Per-user install: no administrator password, no separate downloads.
 [Setup]
 AppName=ShotTag
-AppVersion=0.6.1
+AppVersion=0.6.2
 AppPublisher=ShotTag
 DefaultDirName={localappdata}\Programs\ShotTag
 DefaultGroupName=ShotTag

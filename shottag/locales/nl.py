@@ -192,8 +192,6 @@ MESSAGES = {
     'To confirm': 'Te bevestigen',
     'What do you want to do?': 'Wat wilt u doen?',
     # --- 0.3 face review
-    'Review a person:': 'Een persoon nakijken:',
-    'Not this person (X)': 'Niet deze persoon (X)',
     'named': 'benoemd',
     # --- 0.3 suggestions
     'A screenshot: no camera, the size of a screen.': 'Een schermafbeelding: geen camera, de grootte van een scherm.',
@@ -414,6 +412,23 @@ MESSAGES = {
     'For a face you do not want to name: it is proposed no more.': 'Voor een gezicht dat u geen naam wilt geven: het wordt niet meer voorgesteld.',
     'Faces you ignored. Name one, or take it back into the list.': 'Genegeerde gezichten. Geef er een een naam of zet het terug in de lijst.',
     'Nobody is named yet': 'Nog niemand heeft een naam',
+    'Scroll to zoom, drag to move, double-click to see the whole photo.': 'Scroll om te zoomen, sleep om te verschuiven, dubbelklik om de hele foto te zien.',
+    'In folder order': 'In mapvolgorde',
+    'Best match first': 'Beste gelijkenis eerst',
+    'Weakest match first': 'Zwakste gelijkenis eerst',
+    'List': 'Lijst',
+    'Thumbnails': 'Miniaturen',
+    'Size of the thumbnails (Ctrl and the mouse wheel)': 'Grootte van de miniaturen (Ctrl en muiswiel)',
+    'Hide these faces': 'Deze gezichten verbergen',
+    'Show these faces': 'Deze gezichten tonen',
+    'Manage known faces ({n})': 'Bekende gezichten beheren ({n})',
+    'Manage known faces': 'Bekende gezichten beheren',
+    'Known faces': 'Bekende gezichten',
+    'The faces ShotTag takes for this person. Choose the wrong ones, then a button below.': 'De gezichten die ShotTag aan deze persoon toeschrijft. Kies de foute en dan een knop hieronder.',
+    'Person:': 'Persoon:',
+    'Nobody is named yet. Name a face on the People page first.': 'Nog niemand heeft een naam. Geef eerst een gezicht een naam op de pagina Personen.',
+    'Not {name} (X)': 'Niet {name} (X)',
+    'The people you named, and the faces ShotTag takes for them.': 'De personen die u een naam gaf en de gezichten die ShotTag aan hen toeschrijft.',
 }
 
 

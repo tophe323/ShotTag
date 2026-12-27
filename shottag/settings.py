@@ -9,6 +9,9 @@ CHOICES = {
     "mode": ("sidecar", "infile"),
     "place_ai": ("gemini", "claude"),
     "score_ai": ("claude", "gemini", "local"),
+    "faces_view": ("list", "thumbs"),
+    "faces_zoom": (100, 200, 400),
+    "faces_order": ("folder", "best", "weakest"),
 }
 DEFAULTS = {
     "language": "fr",
@@ -19,6 +22,9 @@ DEFAULTS = {
     "gemini_model": "gemini-3.5-flash-lite",
     "claude_model": "claude-haiku-5-5",
     "last_folder": "",
+    "faces_view": "list",    # the People page: a list or thumbnails, their size, and their order
+    "faces_zoom": 100,
+    "faces_order": "folder",
     "skip_welcome": False,
     # Sorting pictures: where albums go and how their folders are named (library.Layout as a dict)
     "pictures_root": "",

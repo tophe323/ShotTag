@@ -123,7 +123,7 @@ class NavGroup(QWidget):
 
 class Segments(QFrame):
     """A few choices side by side, one of them chosen."""
-    changed = Signal(str)
+    changed = Signal(object)
 
     def __init__(self, keys, value):
         super().__init__()
@@ -297,8 +297,77 @@ class Picture(QWidget):
             p.setPen(QColor(c("hint")))
             p.drawText(self.rect(), Qt.AlignCenter, self.text)
             return
+        p.drawPixmap(self.place(), self.pixmap)
+
+    def place(self):
+        """Where the photo is drawn: whole, in the middle."""
         s = self.pixmap.size().scaled(self.size(), Qt.KeepAspectRatio)
-        p.drawPixmap(QRect((self.width() - s.width()) // 2, (self.height() - s.height()) // 2, s.width(), s.height()), self.pixmap)
+        return QRect((self.width() - s.width()) // 2, (self.height() - s.height()) // 2, s.width(), s.height())
+
+
+class ZoomPicture(Picture):
+    """A photo to look into: the wheel zooms where the mouse is, dragging moves, a double-click shows it
+    whole again. The sharp picture is loaded at the first zoom only."""
+    MOST = 12.0
+
+    def __init__(self, height):
+        super().__init__(height)
+        self.setMaximumHeight(16777215)         # height is the least it gets, not the most
+        self.zoom, self.middle, self.sharp, self._drag = 1.0, (.5, .5), None, None
+
+    def show_picture(self, pixmap, text="", sharp=None):
+        """sharp() gives the same photo with more pixels."""
+        self.zoom, self.middle, self.sharp, self._drag = 1.0, (.5, .5), sharp, None
+        self.unsetCursor()
+        super().show_picture(pixmap, text)
+
+    def place(self):
+        whole = super().place()
+        out = []
+        for size, room, at in ((whole.width() * self.zoom, self.width(), self.middle[0]),
+                               (whole.height() * self.zoom, self.height(), self.middle[1])):
+            at = .5 if self.zoom == 1 else min(1, max(0, at))       # some of the photo stays in the middle
+            out += [room / 2 - at * size, size, at]
+        x, w, left, y, h, top = out
+        self.middle = left, top
+        return QRect(round(x), round(y), round(w), round(h))
+
+    def zoom_at(self, x, y, zoom):
+        """The point of the photo under (x, y) stays there."""
+        if self.pixmap.isNull():
+            return
+        zoom = min(self.MOST, max(1.0, zoom))
+        if zoom > 1 and self.sharp:
+            pix, self.sharp = self.sharp(), None
+            if not pix.isNull():
+                self.pixmap = pix
+        r = self.place()
+        fx, fy = (x - r.x()) / r.width(), (y - r.y()) / r.height()
+        w, h = r.width() * zoom / self.zoom, r.height() * zoom / self.zoom
+        self.zoom = zoom
+        self.middle = (fx + (self.width() / 2 - x) / w, fy + (self.height() / 2 - y) / h)
+        self.setCursor(Qt.OpenHandCursor) if zoom > 1 else self.unsetCursor()
+        self.update()
+
+    def wheelEvent(self, ev):
+        self.zoom_at(ev.position().x(), ev.position().y(), self.zoom * 1.25 ** (ev.angleDelta().y() / 120))
+        ev.accept()
+
+    def mousePressEvent(self, ev):
+        self._drag = ev.position()
+
+    def mouseMoveEvent(self, ev):
+        if self._drag is not None and self.zoom > 1:
+            r, d = self.place(), ev.position() - self._drag
+            self._drag = ev.position()
+            self.middle = (self.middle[0] - d.x() / r.width(), self.middle[1] - d.y() / r.height())
+            self.update()
+
+    def mouseReleaseEvent(self, _ev):
+        self._drag = None
+
+    def mouseDoubleClickEvent(self, ev):
+        self.zoom_at(ev.position().x(), ev.position().y(), 1.0)
 
 
 def closes_busy(job):

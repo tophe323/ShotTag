@@ -89,15 +89,17 @@ def test_review_a_person_in_the_interface(qapp_instance, tmp_path):
     w.update_people()
     page = w.pages[2]
     assert any(p.person == "Odile" and p.path == str(items[4].path) for p in w.proposals)
-    page.refresh_names()
-    page.review_person.setCurrentText("Odile")
-    shown = [page.review.item(i).data(Qt.UserRole) for i in range(page.review.count())]
-    assert set(shown) == {named, wrongly_named, lookalike, *true_matches}
-    for i in range(page.review.count()):
-        page.review.item(i).setSelected(page.review.item(i).data(Qt.UserRole) in (lookalike, wrongly_named))
+    w.go(w.KNOWN)
+    page = w.known_page
+    page.refresh()
+    page.person.setCurrentText("Odile")
+    shown = lambda: {page.faces.item(i).data(Qt.UserRole)[0] for i in range(page.faces.count())}
+    assert shown() == {named, wrongly_named, lookalike, *true_matches}
+    for i in range(page.faces.count()):
+        page.faces.item(i).setSelected(page.faces.item(i).data(Qt.UserRole)[0] in (lookalike, wrongly_named))
     page.not_this.click()
     assert not any(p.person == "Odile" and p.path == str(items[4].path) for p in w.proposals)
-    assert {page.review.item(i).data(Qt.UserRole) for i in range(page.review.count())} == {named, *true_matches}
+    assert shown() == {named, *true_matches}
     w.close()
     i18n.set_language("en")
 
@@ -118,7 +120,7 @@ def test_the_proposed_face_has_a_red_box_in_the_preview(qapp_instance, tmp_path)
     w.go(3)
     page = w.pages[2]
     page.table.selectRow(0)
-    img = page.preview.pixmap().toImage()
+    img = page.preview.pixmap.toImage()
     red = lambda x, y: QColor(img.pixel(x, y)).red() > 180 and QColor(img.pixel(x, y)).green() < 90
     W, H = img.width(), img.height()
     left = int(0.75 * W - 0.1 * W * 1.25 / 2)

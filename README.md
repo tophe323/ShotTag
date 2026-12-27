@@ -24,7 +24,9 @@ have seen the list and said yes.
   Faces are covered with a grey box and all metadata removed before a photo leaves your computer.
 - **People**: faces are found and compared on your computer, on an NVIDIA graphics card when there
   is one. Name a face once, and ShotTag proposes that person everywhere else. A face can join someone
-  already named without typing the name again, or be ignored for good (and brought back).
+  already named without typing the name again, or be ignored for good (and brought back). Look through the
+  proposals as a list or as thumbnails (100, 200 or 400 %), best or weakest match first, and zoom into a photo
+  with the mouse wheel. "Manage known faces" shows every face taken for a person, to correct the wrong ones.
   The face model scores 99.5% on the standard LFW test at the setting ShotTag uses.
 - **Google Takeout**: if the folder is a Takeout export, the JSON file beside each photo gives
   people, date and position. Its favourites show as suggestions on the Photos page.

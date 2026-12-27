@@ -192,8 +192,6 @@ MESSAGES = {
     'To confirm': 'À confirmer',
     'What do you want to do?': 'Que voulez-vous faire ?',
     # --- 0.3 face review
-    'Review a person:': 'Revoir une personne :',
-    'Not this person (X)': 'Pas cette personne (X)',
     'named': 'nommé',
     # --- 0.3 suggestions
     'A screenshot: no camera, the size of a screen.': "Une capture d'écran : pas d'appareil photo, la taille d'un écran.",
@@ -414,6 +412,23 @@ MESSAGES = {
     'For a face you do not want to name: it is proposed no more.': "Pour un visage que vous ne voulez pas nommer : il n'est plus proposé.",
     'Faces you ignored. Name one, or take it back into the list.': 'Visages ignorés. Nommez-en un ou remettez-le dans la liste.',
     'Nobody is named yet': "Personne n'est encore nommé",
+    'Scroll to zoom, drag to move, double-click to see the whole photo.': 'Molette pour zoomer, glisser pour déplacer, double-clic pour revoir la photo entière.',
+    'In folder order': "Dans l'ordre du dossier",
+    'Best match first': "Les plus sûrs d'abord",
+    'Weakest match first': "Les moins sûrs d'abord",
+    'List': 'Liste',
+    'Thumbnails': 'Vignettes',
+    'Size of the thumbnails (Ctrl and the mouse wheel)': 'Taille des vignettes (Ctrl et molette)',
+    'Hide these faces': 'Masquer ces visages',
+    'Show these faces': 'Afficher ces visages',
+    'Manage known faces ({n})': 'Gérer les visages connus ({n})',
+    'Manage known faces': 'Gérer les visages connus',
+    'Known faces': 'Visages connus',
+    'The faces ShotTag takes for this person. Choose the wrong ones, then a button below.': 'Les visages que ShotTag attribue à cette personne. Choisissez ceux qui sont faux, puis un bouton ci-dessous.',
+    'Person:': 'Personne :',
+    'Nobody is named yet. Name a face on the People page first.': "Personne n'est encore nommé. Nommez d'abord un visage sur la page Personnes.",
+    'Not {name} (X)': "Ce n'est pas {name} (X)",
+    'The people you named, and the faces ShotTag takes for them.': 'Les personnes que vous avez nommées et les visages que ShotTag leur attribue.',
 }
 
 
