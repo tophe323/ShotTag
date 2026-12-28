@@ -28,7 +28,7 @@ def window(qapp_instance, tmp_path, monkeypatch):
     lib = tmp_path / "lib"
     for i in range(4):
         make_photo(lib / ALBUM / f"p{i}.jpg", date="2024:11:05 10:00:00", seed=i)
-    make_photo(lib / "Cats" / "cat.jpg", date="2024:11:05 10:00:00")
+    make_photo(lib / "Cats" / "cat.jpg", date="2024:11:05 10:00:00", seed=9)
     w = MainWindow()
     w.show()
     w.activateWindow()

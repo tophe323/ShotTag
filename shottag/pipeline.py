@@ -8,7 +8,7 @@ import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from PySide6.QtCore import QObject, Signal
-from . import config, exif, look, proposals as P, scan, sorting
+from . import calendars, config, copies, exif, look, proposals as P, scan, sorting
 
 log = logging.getLogger("shottag")
 
@@ -19,6 +19,8 @@ class Albums:
     root: Path                      # the photo library
     layout: object                  # library.Layout
     plan: object = None             # sorting.Plan
+    language: str = "en"            # of the names suggested
+    calendar: object = None         # () -> [calendars.Event]; None: no calendar was given
 
 
 @dataclass
@@ -41,6 +43,7 @@ class Result:
     stopped: str = ""                               # the stage Stop was pressed in
     looked: int = 0                                 # photos the AI answered now
     qualities: dict = field(default_factory=dict)   # {path: suggest.Quality}: how sharp, how bright
+    pictures: dict = field(default_factory=dict)    # {path: hash of the picture data}, where a copy is possible
     trouble: str = ""                               # what did not work, in words
 
 
@@ -64,7 +67,7 @@ def gather(items):
 
 
 def run(job, say=lambda stage, done, total: None, cancelled=lambda: False):
-    """The whole scan. say(stage, done, total) follows it: read, faces, junk, cloud, albums."""
+    """The whole scan. say(stage, done, total) follows it: read, faces, junk, copies, cloud, albums."""
     from . import answers, workspace
     r, trouble = Result(), []
     ws, store = workspace.Workspace(), answers.Answers()
@@ -75,10 +78,12 @@ def run(job, say=lambda stage, done, total: None, cancelled=lambda: False):
             _faces(job, r, say, cancelled, trouble)
         if not r.stopped:
             _measure(ws, r, say, cancelled)
+        if not r.stopped:
+            _copies(ws, r, say, cancelled)
         if not r.stopped and job.approval:
             _cloud(job, store, r, say, cancelled, trouble)
         if r.stopped != "read" and job.albums:
-            _albums(job, ws, store, r, say, cancelled)
+            _albums(job, ws, store, r, say, cancelled, trouble)
         _seen_by_ai(store, r)
     finally:
         ws.close()
@@ -156,6 +161,27 @@ def _measure(ws, r, say, cancelled):
         r.stopped = "junk"
 
 
+def _copies(ws, r, say, cancelled):
+    """The same picture data twice. A file is read once."""
+    items = copies.candidates(r.items, r.qualities)
+    r.pictures = ws.pictures([i.path for i in items])
+
+    def found(part):
+        r.pictures.update(part)
+        ws.keep_pictures(part)
+    if not copies.compare(items, r.pictures, lambda n, t: say("copies", n, t), cancelled, found):
+        r.stopped = "copies"
+
+
+def _calendar(job, trouble):
+    try:
+        return job.albums.calendar() if job.albums.calendar else []
+    except Exception as e:                      # never its address, not even in the log
+        log.warning("No calendar: %s", type(e).__name__)
+        trouble.append(str(e) if isinstance(e, calendars.Trouble) else f"The calendar was not read ({type(e).__name__}).")
+        return []
+
+
 def _cloud(job, store, r, say, cancelled, trouble):
     from . import index
     by = {str(i.path): i for i in r.items if i.kind == "photo"}
@@ -197,7 +223,7 @@ def _known_faces(items):
             it.faces = sorted(names[str(it.path)])
 
 
-def _albums(job, ws, store, r, say, cancelled):
+def _albums(job, ws, store, r, say, cancelled, trouble):
     said = {}
     for it in r.items:
         a = store.get(it.path) if it.kind == "photo" else None
@@ -205,23 +231,30 @@ def _albums(job, ws, store, r, say, cancelled):
             said[it.path] = a["description"]
     _known_faces(r.items)
     say("albums", 0, 0)
-    job.albums.plan = sorting.plan(r.items, job.albums.layout, Path(job.albums.root))      # also after a stop, from what is known
+    job.albums.plan = sorting.plan(r.items, job.albums.layout, Path(job.albums.root), language=job.albums.language)      # also after a stop, from what is known
     from .session import album_key
-    names = ws.album_names(job.root)
+    names, events = ws.album_names(job.root), _calendar(job, trouble)
+    asking = job.approval and job.approval.estimate.names
+    said_in = "" if job.albums.language == "en" else "|" + job.albums.language      # names kept before 0.7.2 are English
     ask = []
     for ev in sorted(job.albums.plan.events, key=lambda e: -len(e.items)):
         key = album_key(ev)
         if ev.existing:
             continue
-        if key in names:
+        event = calendars.name_for(events, ev.items)
+        if event:
+            ev.name, ev.named = event, "calendar"
+        elif key + said_in in names:
+            ev.name = names[key + said_in]
+        elif key in names and not asking:       # better than a town, until one is asked in the language chosen
             ev.name = names[key]
         elif any(i.path in said for i in ev.items):
             ask.append((key, ev))
-    if ask and job.approval and job.approval.estimate.names and not cancelled():
+    if ask and asking and not cancelled():
         got = look.name_albums([dict(id=k, dates=f"{ev.start} to {ev.end}", towns=[ev.name] if ev.name else [],
                                      descriptions=[said[i.path] for i in ev.items if said.get(i.path)]) for k, ev in ask],
-                               job.approval, job.key, job.name_call, lambda n, t: say("albums", n, t), cancelled)
-        ws.keep_album_names(job.root, got)
+                               job.approval, job.key, job.name_call, lambda n, t: say("albums", n, t), cancelled, job.albums.language)
+        ws.keep_album_names(job.root, {k + said_in: n for k, n in got.items()})
         for k, ev in ask:
             ev.name = got.get(k, ev.name)
     if cancelled() and not r.stopped:

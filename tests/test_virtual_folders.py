@@ -184,7 +184,7 @@ def test_a_mark_counts_for_every_photo_selected_except_the_cover(win):
 def test_review_junk_says_why_and_who(win):
     w = win()
     at(w, "junk", "dark")
-    assert w.page.kinds.texts() == ["All 2", "Blurry 1", "Nearly the same 0", "Receipts 1"]
+    assert w.page.kinds.texts() == ["All", "Copies 0", "Blurry 1", "Alike 0", "Receipts 1"]
     assert "Score 11" in w.page.why.text() and "Nothing here is deleted" in w.page.note.text()
     w.page.kinds.choose("receipt")
     assert stems(w.page.shown()) == ["ticket"]

@@ -7,7 +7,7 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
                                QFileDialog, QMessageBox, QDialog, QDialogButtonBox,
                                QTableWidget, QTableWidgetItem, QFrame, QCheckBox)
-from . import commit, config, errors, exif, journal as journal_mod, pipeline, proposals as P, scan, settings, shell, shortcuts, theme
+from . import calendars, commit, config, errors, exif, journal as journal_mod, pipeline, proposals as P, scan, settings, shell, shortcuts, theme
 from .errors import log
 from .pipeline import gather
 from .session import Session
@@ -240,6 +240,7 @@ class MainWindow(QMainWindow):
         self.faces_read, self.scan_stopped = 0, ""      # the stage Stop was pressed in: read, faces, cloud, albums
         self.items, self.proposals, self._by_path = [], [], {}
         self.session, self.qualities = Session(), {}        # the virtual folders; {path: how sharp, how bright}
+        self.pictures = {}                      # {path: hash of the picture data}, where a copy is possible
         self._undo = []                         # what Ctrl+Z takes back, the last one at the end
         self.root = None
         self.unread = {}                    # files ExifTool could not read, with its error
@@ -481,9 +482,11 @@ class MainWindow(QMainWindow):
         albums = None
         if organize:
             root = Path(self.settings["pictures_root"])
-            albums = pipeline.Albums(root, library.Layout.from_dict(self.settings["layout"]) or library.detect(root).layout)
+            albums = pipeline.Albums(root, library.Layout.from_dict(self.settings["layout"]) or library.detect(root).layout,
+                                     language=self.settings["album_language"], calendar=calendars.source())
         labels = {"read": "Reading your photos and videos…", "faces": "Finding faces, on this PC only…",
                   "junk": "Looking for blurry and repeated photos, on this PC only…",
+                  "copies": "Comparing files that look identical, on this PC only…",
                   "cloud": f"Asking {ai_name(approval)} about each photo…", "albums": "Proposing albums…"}
         box = Busy(labels["read"], "Stop", 0, 0, self)
         box.stop_button.setToolTip("Everything done so far is kept.")
@@ -508,6 +511,7 @@ class MainWindow(QMainWindow):
         self.save_settings()
         self.root, self._saved_root = folder, None
         self.items, self.unread, self.qualities = r.items, r.unread, dict(r.qualities)
+        self.pictures = dict(r.pictures)
         places = dict(shots=self.settings["screenshots_folder"] or None, memes=self.settings["memes_folder"] or None) if albums else {}
         self.session = Session(folder, organize, albums and albums.plan, albums and albums.root, albums and albums.layout, places,
                                self.workspace.choices(folder))
@@ -856,7 +860,7 @@ class MainWindow(QMainWindow):
         self.save_answers()                 # the folder before, with everything decided there
         self._saved_root = None
         self.root = Path(folder)
-        self.items, self.unread, self.qualities = [], {}, {}
+        self.items, self.unread, self.qualities, self.pictures = [], {}, {}, {}
         self.session = Session(self.root, False, saved=self.workspace.choices(self.root))
         self.set_proposals([])              # nothing of the folder before, should this one fail
         dlg = None
@@ -879,6 +883,7 @@ class MainWindow(QMainWindow):
             QApplication.processEvents()
         self.scan_stopped = "read" if dlg and dlg.wasCanceled() else ""
         self.qualities = self.workspace.qualities([i.path for i in self.items])
+        self.pictures = self.workspace.pictures([i.path for i in self.items])
         self._take(gather(self.items))
         self.note_state()
         if dlg:

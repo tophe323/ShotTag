@@ -10,12 +10,12 @@ import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from . import library, suggest
+from . import copies, library, suggest
 from .index import stamp
 
 POOR = 30                       # a score below this, when nobody said what kind of picture it is
 AI_KINDS = {"meme": "meme", "screenshot": "shot", "document": "receipt", "poor": "blurry"}
-JUNK = ("blurry", "same", "receipt")
+JUNK = ("copy", "blurry", "same", "receipt")
 SAID = {"blurry": "Blurred, blank or taken by accident.", "receipt": "A receipt, a document or a label.",
         "meme": "A meme or a picture made to be shared.", "shot": "A screenshot."}
 MIGHT = {
@@ -29,10 +29,10 @@ MIGHT = {
 
 @dataclass
 class Find:
-    kind: str                   # blurry, same, receipt, shot, meme
+    kind: str                   # copy, blurry, same, receipt, shot, meme
     reason: str
     ai: bool = False            # Cloud AI said so, else this computer
-    best: str = None            # for "same": the best photo of the group
+    best: str = None            # for "copy" and "same": the one to keep
 
 
 @dataclass
@@ -51,12 +51,12 @@ def album_key(ev):
     return f"{ev.start}|{ev.end}|{ev.items[0].path.name}"
 
 
-def find(items, scores, qualities):
+def find(items, scores, qualities, pictures=None):
     """{path: Find}: junk, screenshots and memes. scores: {path: what an AI or the file says}; qualities:
-    {path: suggest.Quality}, for the photos measured on this computer. What Cloud AI saw wins over a guess."""
-    out, rest = {}, []
+    {path: suggest.Quality}, for the photos measured on this computer; pictures: {path: hash of the picture data}. What Cloud AI saw wins over a guess."""
+    out, rest = {p: Find("copy", why, False, best) for p, (best, why) in copies.duplicates(items, pictures or {}).items()}, []
     for it in items:
-        if it.kind != "photo":
+        if it.kind != "photo" or str(it.path) in out:
             continue
         path = str(it.path)
         v, q = scores.get(path), qualities.get(path)
@@ -111,12 +111,12 @@ class Session:
         self._restore(self.saved)
 
     # --- where each file is
-    def refresh(self, items, scores, qualities, marked):
+    def refresh(self, items, scores, qualities, marked, pictures=None):
         """The files, what is known of them, or the marks changed."""
-        now = ([str(i.path) for i in items], scores, len(qualities))
+        now = ([str(i.path) for i in items], scores, len(qualities), dict(pictures or {}))
         if now != self._input:
             self._input = now
-            self.finds = find(items, scores, qualities)
+            self.finds = find(items, scores, qualities, pictures)
         self.items = {str(i.path): i for i in items}
         self.marked = set(marked)
         self._place()

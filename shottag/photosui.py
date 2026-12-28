@@ -22,12 +22,12 @@ SIZES = (112, 150, 228)                         # how wide a photo is in the gri
 ROW = 84                                        # a line of Review junk
 FILTERS = (("all", "All"), ("review", "To check"), ("Favourite", "Favourites"), ("Wallpaper", "Wallpapers"), ("Cover", "Covers"),
            ("top5", "Best 5"), ("top10", "Best 10"))
-JUNK = (("all", "All"), ("blurry", "Blurry"), ("same", "Nearly the same"), ("receipt", "Receipts"))
+JUNK = (("all", "All"), ("copy", "Copies"), ("blurry", "Blurry"), ("same", "Alike"), ("receipt", "Receipts"))
 EMPTY = {
     "small": "Nothing here: every file is in an album.",
     "shots": "No screenshot found in this folder.",
     "memes": "No meme found. Only Cloud AI recognises memes.",
-    "junk": "Nothing to check here. Blurry shots, near copies and receipts would show up for you to keep or bin.",
+    "junk": "Nothing to check here. Identical files, blurry shots, near copies and receipts would show up for you to keep or bin.",
     "bin": "Nothing here. Press Delete on a photo to put it here. It leaves your folder only when you apply the changes.",
 }
 
@@ -1079,7 +1079,7 @@ class PhotosPage(QWidget):
     def _sync(self):
         """The session knows the files, their scores and which are marked."""
         scores = {p: v for p in self._items if (v := self.score_of(p))}
-        self.session.refresh(list(self._items.values()), scores, self.win.qualities, {p for p in self._items if self.marks(p)})
+        self.session.refresh(list(self._items.values()), scores, self.win.qualities, {p for p in self._items if self.marks(p)}, self.win.pictures)
 
     def reload(self):
         """The photos or the proposals changed."""
@@ -1149,6 +1149,8 @@ class PhotosPage(QWidget):
             say = f"Used: {count(going, 'file')} will move to {to.parent.name}\\{to.name}." if going else "Used. Every file is already there."
         elif key in s.albums:
             say = ("Suggested: goes into the album you have. " if s.albums[key].existing else "Suggested album. ") + "Nothing moves until you use it."
+            if s.albums[key].named == "calendar" and key not in s.names:
+                say = say.replace("Suggested album.", "Suggested album, named after your calendar.")
         else:
             say = {
                 "small": "Too few photos for an album. They stay where they are, unless you move them to one.",
@@ -1169,7 +1171,9 @@ class PhotosPage(QWidget):
         self.kinds.setVisible(junk and n > 0)
         if junk:
             by = [self.session.finds[p].kind for p in self._album_paths()]
-            self.kinds.set_texts([f"{t} {len(by) if k == 'all' else by.count(k):,}" for k, t in JUNK])
+            self.kinds.set_texts([t if k == "all" else f"{t} {by.count(k):,}" for k, t in JUNK])       # how many in all: in the title
+            for k, b in self.kinds.buttons.items():
+                b.setVisible(k in ("all", self.kinds.value()) or k in by)
         plain = not junk and key != "bin"
         for b in (self.filter, self.smaller, self.bigger):
             b.setVisible(plain)

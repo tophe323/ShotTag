@@ -83,7 +83,12 @@ Review junk and the Recycle Bin are all there, and nothing moves before Apply.
 - **Albums** group your photos by time and place, and are named after your own pattern, found from the album folders
   you already have. Use, rename or merge them. A photo that may belong to an album, such as the one at the airport on
   the first day, stays out and says why. The album's name is written into each file (XMP-iptcExt:Event).
-- **Review junk** holds what looks blurred, dark, repeated or not worth keeping, with the reason and who says so
+- **Album names** are suggested in French or English, your choice in Settings. Give ShotTag the private address of your
+  calendar there (Google Calendar: "Secret address in iCal format") and an album takes the name of that day's event. The
+  calendar is only read, on your PC: its events are not sent to Cloud AI, and the address is kept with your keys.
+- **Identical files** are the same photo or video under another name, compared by picture data, so changed details do not
+  matter. They wait in Review junk, next to the copy to keep: the one ShotTag wrote to, else the one with the most details.
+- **Review junk** also holds what looks blurred, dark, repeated or not worth keeping, with the reason and who says so
   (your computer or Cloud AI). You keep each photo or put it in the Recycle Bin.
 - **Marks**: Favourite, Wallpaper and Cover (one per album), written as `shottag:Role`. Favourite also gives five
   stars. The marks Print, Share and Private of older versions stay in the files.

@@ -18,6 +18,13 @@ def own_data_folder(tmp_path, monkeypatch):
     return d
 
 
+@pytest.fixture(autouse=True)
+def no_calendar(monkeypatch):
+    """No test reads the calendar kept on this computer."""
+    from shottag import calendars
+    monkeypatch.setattr(calendars, "source", lambda: None)
+
+
 @pytest.fixture(scope="session")
 def qapp_instance():
     from PySide6.QtWidgets import QApplication

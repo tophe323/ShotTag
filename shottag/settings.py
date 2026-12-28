@@ -8,6 +8,7 @@ CHOICES = {
     "theme": theme.MODES,
     "mode": ("sidecar", "infile"),
     "score_ai": ("claude", "gemini", "local"),
+    "album_language": ("fr", "en"),
     "faces_zoom": (100, 200, 400),
     "faces_order": ("folder", "best", "weakest"),
 }
@@ -24,6 +25,7 @@ DEFAULTS = {
     # Sorting pictures: where albums go and how their folders are named (library.Layout as a dict)
     "pictures_root": "",
     "layout": {},
+    "album_language": "fr",  # of the names suggested for new albums; the app itself is in English
     "screenshots_folder": "",
     "memes_folder": "",
 }

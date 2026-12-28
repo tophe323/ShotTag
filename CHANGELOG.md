@@ -1,6 +1,29 @@
 # Changelog
 
+## 0.7.2
+
+- Identical files are found: the same photo or video under another name, whatever its details say. Review junk shows
+  them under "Copies", with the copy to keep: the one ShotTag wrote to, else the one with the most details. If the
+  other copy has a detail the kept one lacks, it says so.
+- An album can be named after your calendar. Give its private address in Settings, General. ShotTag only reads it, and
+  your events are not sent to Cloud AI. Repeated events are left out.
+- Names for new albums are suggested in French (Lisbonne, not Lisbon). Settings, General changes it to English.
+
+## 0.7.1
+
+Never released on its own.
+
+- Places come from the other photos of the same album, whoever took them, before the album's name. A folder inside an
+  album ("Luna", "GoPro") is no longer taken for a town.
+- Photos without a time no longer all get 12:00: they follow the camera's file numbers, or are spread in the order of
+  their names over the hours of the album's other photos. The reason says it is an estimate.
+- A camera's empty position (0,0) counts as no position.
+- A button on the photo at the right opens it full screen.
+- "Show ignored faces" stands above the list, so that an ignored person is easy to bring back.
+
 ## 0.7.0
+
+Built for testing, never released on its own.
 
 A new interface, with one way through it: open a folder, answer two questions, check, apply.
 
@@ -14,12 +37,6 @@ A new interface, with one way through it: open a folder, answer two questions, c
 - Everything you decide is kept when you close the app, and `Ctrl+Z` takes back the last decision.
 - Cloud AI looks at each photo once, for keywords, a description, a score, the text in it, and a place or date it can
   read. No second comparison by another model. The description is written into the photo with your yes, unless it has one.
-- Places come from the other photos of the same album, whoever took them, before the album's name. A folder inside an
-  album ("Luna", "GoPro") is no longer taken for a town.
-- Photos without a time no longer all get 12:00: they follow the camera's file numbers, or are spread in the order of
-  their names over the hours of the album's other photos. The reason says it is an estimate.
-- A camera's empty position (0,0) counts as no position.
-- A button on the photo at the right opens it full screen.
 - `Delete` is the only key that puts a photo in the Recycle Bin.
 - The app is in English only. Folder names in French, Dutch and other languages are still understood.
 - Gone: the picture model on this computer (keywords, memes, search in plain words) and Windows' text reading. The

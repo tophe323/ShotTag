@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS items (path TEXT, root TEXT, stamp TEXT, value TEXT, 
 CREATE TABLE IF NOT EXISTS names (root TEXT, key TEXT, name TEXT, PRIMARY KEY (root, key));
 CREATE TABLE IF NOT EXISTS choices (root TEXT, path TEXT, stamp TEXT, value TEXT);
 CREATE TABLE IF NOT EXISTS qualities (path TEXT PRIMARY KEY, stamp TEXT, value TEXT);
+CREATE TABLE IF NOT EXISTS pictures (path TEXT PRIMARY KEY, stamp TEXT, hash TEXT);
 CREATE TABLE IF NOT EXISTS answers (root TEXT, path TEXT, field TEXT, person TEXT, status TEXT, stamp TEXT, value TEXT,
   PRIMARY KEY (root, path, field, person));
 """
@@ -171,6 +172,14 @@ class Workspace:
         self.db.executemany("INSERT OR REPLACE INTO qualities VALUES (?,?,?)",
                             [(p, stamp_or_none(p), json.dumps(asdict(q) if q else None)) for p, q in found.items()])
         self.db.execute("COMMIT")
+
+    def pictures(self, paths):
+        """{path: hash of its picture data, or None when it cannot be read}, for the files compared and unchanged since."""
+        want = {str(p) for p in paths}
+        return {path: h for path, st, h in self.db.execute("SELECT path, stamp, hash FROM pictures") if path in want and st == stamp_or_none(path)}
+
+    def keep_pictures(self, found):
+        self.db.executemany("INSERT OR REPLACE INTO pictures VALUES (?,?,?)", [(p, stamp_or_none(p), h) for p, h in found.items()])
 
     def restore(self, root, found, paths):
         """The suggestions just found, with what you had already answered. paths: the files read now; the

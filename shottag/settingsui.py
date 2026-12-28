@@ -7,7 +7,7 @@ from PySide6.QtCore import QSignalBlocker, Qt, QStandardPaths, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QScrollArea,
                                QStackedWidget, QVBoxLayout, QWidget)
-from . import ai, config, errors, library, look, theme, writer
+from . import ai, calendars, config, errors, keys, library, look, theme, writer
 from .folders import KEY_PAGES, NAMES, album_names, label, money
 from .shell import PathLabel, count
 from .widgets import Busy, Segments
@@ -69,11 +69,13 @@ class FolderRow(QWidget):
 
 class SettingsPage(QWidget):
     _checked = Signal(str, str, str)
+    _calendar_read = Signal(str, str, bool)
 
     def __init__(self, win):
         super().__init__()
         self.win = win
         self._checked.connect(self._check_done)
+        self._calendar_read.connect(self._calendar_done)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(12)
@@ -155,11 +157,27 @@ class SettingsPage(QWidget):
         self.names = QComboBox()
         self.names.setAccessibleName("Album folder names")
         self.names.currentIndexChanged.connect(self._name_chosen)
+        self.language = Segments(("fr", "en"), s["album_language"])
+        self.language.set_texts(["French", "English"])
+        self.language.changed.connect(lambda k: self.keep("album_language", k))
+        self.calendar = QLineEdit(keys.get(calendars.KEY))
+        self.calendar.setEchoMode(QLineEdit.Password)
+        self.calendar.setAccessibleName("Calendar address")
+        self.calendar.setPlaceholderText("Secret address in iCal format")
+        self.calendar_button, self.calendar_help = QPushButton("Check and keep"), QPushButton("Where is it?")
+        self.calendar_button.clicked.connect(self.check_calendar)
+        self.calendar_help.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(calendars.HELP)))
+        self.calendar_state = label("Kept in Windows Credential Manager." if self.calendar.text() else "No calendar yet.", "hint")
+        self.calendar.textChanged.connect(self._calendar_typed)
         self.shots = FolderRow(self, "screenshots_folder", "They stay where they are.")
         self.memes = FolderRow(self, "memes_folder", "They stay where they are.")
         return self._tab(self._card([("Appearance", self.look)], "Auto is light or dark like Windows."),
-                         self._card([("My photo library", self.root), ("Album folders look like", self.names)],
+                         self._card([("My photo library", self.root), ("Album folders look like", self.names),
+                                     ("Names suggested in", self.language)],
                                     "Where ShotTag puts new albums when you organize a folder."),
+                         self._card([("Your calendar", self._row(self.calendar, self.calendar_button, self.calendar_help)), ("", self.calendar_state)],
+                                    "Names an album after the event of that day. In Google Calendar, open the calendar's settings: the secret address is under "
+                                    "Integrate calendar. Several calendars: put a space between them. It is only read, and your events stay on this PC."),
                          self._card([("Screenshots go to", self.shots), ("Memes go to", self.memes)],
                                     "Folders that are not in your library. You still approve every move."))
 
@@ -303,13 +321,48 @@ class SettingsPage(QWidget):
         self.preview.setText("   ".join(library.preview(library.Layout(**layout), "Lake week")[:2]) +
                              "\n{YYYY} {MM} {DD}: the first day. {YYYY2} {MM2} {DD2}: the last day. {range}: the dates. {name}: the album.")
 
+    # --- the calendar
+    def _calendar_typed(self, text):
+        self.calendar_state.clear()
+        self.calendar_button.setText("Check and keep" if text.strip() else "Remove it")
+
+    def check_calendar(self):
+        typed = " ".join(self.calendar.text().split())
+        if not typed:
+            keys.set(calendars.KEY, "")
+            self.calendar_state.setText("No calendar is kept.")
+            return
+        self.calendar_state.setText("Reading…")
+        self.calendar_button.setEnabled(False)
+
+        def ask():
+            try:
+                n = len(calendars.read_all(typed))
+                said, good = f"It works: {count(n, 'event')} read. The next scan uses them.", True
+            except Exception as e:
+                said, good = str(e) if isinstance(e, calendars.Trouble) else f"The calendar was not read ({type(e).__name__}).", False
+            try:
+                self._calendar_read.emit(typed, said, good)
+            except RuntimeError:                # the window closed meanwhile
+                pass
+        threading.Thread(target=ask, daemon=True).start()
+
+    def _calendar_done(self, typed, said, good):
+        self.calendar_button.setEnabled(True)
+        if good:
+            try:
+                keys.set(calendars.KEY, typed)
+            except Exception as e:              # Windows keeps at most about 1,200 characters
+                said = f"Windows did not keep it ({type(e).__name__})."
+        if typed == " ".join(self.calendar.text().split()):
+            self.calendar_state.setText(said)
+
     # --- Cloud AI
     def _engine_chosen(self, k):
         self.keep("score_ai", k)
         self.show_engine()
 
     def show_engine(self):
-        from . import keys
         k = self.engine.value()
         on = k != "local"
         self.key_card.setVisible(on)
@@ -342,7 +395,6 @@ class SettingsPage(QWidget):
         self.check_button.setText("Check and keep" if text.strip() else "Remove the key")
 
     def check_key(self):
-        from . import keys
         provider, key = self.engine.value(), self.key.text().strip()
         if not key:
             keys.set(provider, "")
@@ -360,7 +412,6 @@ class SettingsPage(QWidget):
         threading.Thread(target=ask, daemon=True).start()
 
     def _check_done(self, provider, key, said):
-        from . import keys
         self.check_button.setEnabled(True)
         if not said:
             keys.set(provider, key)

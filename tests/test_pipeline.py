@@ -68,7 +68,7 @@ def faces_done(paths):
 def test_one_scan_does_everything_and_changes_no_file(lib):
     before, stages = tree_hashes(lib), []
     r = pipeline.run(job(lib), lambda s, n, t: stages.append(s) if s not in stages else None)
-    assert stages == ["read", "faces", "junk", "cloud"] and r.stopped == "" and not r.trouble
+    assert stages == ["read", "faces", "junk", "copies", "cloud"] and r.stopped == "" and not r.trouble
     paths = [i.path for i in r.items]
     assert len(paths) == 6 == len(described(paths)) == faces_done(paths) == r.looked
     assert tree_hashes(lib) == before

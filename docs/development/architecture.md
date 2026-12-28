@@ -40,7 +40,7 @@ flowchart LR
 
 | Module | Job |
 | --- | --- |
-| `pipeline.py` | One scan, beside the window: read, faces, blurred and repeated photos, Cloud AI, albums. One Stop ends it and everything done is kept. |
+| `pipeline.py` | One scan, beside the window: read, faces, blurred and repeated photos, identical files, Cloud AI, albums. One Stop ends it and everything done is kept. |
 | `scan.py` | Walks a folder, photos first, and reads the metadata in batches of 50 files. A batch ExifTool stops on is read again in halves; a file it never reads is left out and reported. Reads GoPro and DJI GPS tracks. |
 | `exif.py` | One ExifTool process kept open (`-stay_open`). A write that ExifTool only partly did counts as failed. |
 | `filedate.py`, `folderdate.py` | Dates out of file names, dates and place text out of folder names (French, English, Dutch, Spanish, German, Italian). |
@@ -50,6 +50,8 @@ flowchart LR
 | `takeout.py` | Google Takeout's JSON files. |
 | `faces.py`, `people.py` | Face detection and fingerprints with ONNX Runtime, the face index, groups, names, faces ignored. On this computer only. |
 | `suggest.py` | Screenshots, received pictures, blur, exposure, near-copies: measured on this computer. |
+| `copies.py` | The same picture data under two names, and which copy to keep. Likely copies are found first by size, fingerprint and a few parts of a video, so that few files are read whole. |
+| `calendars.py` | Your calendar, read from its private address, to name an album after an event. Its events are never sent, and its address is never logged. |
 | `look.py` | The one Cloud AI question: what is asked, what it costs, what comes back, and a name for each album. |
 | `ai.py`, `keys.py` | The providers, their prices, the approval without which nothing is sent, how a question goes out; the keys, in Windows Credential Manager. |
 | `score.py` | The score's arithmetic, and the copy of the photo that is sent. |

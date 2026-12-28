@@ -94,7 +94,7 @@ def test_a_mistake_of_the_ai_is_taken_out_of_the_folder(window):
 def test_near_duplicates_keep_the_best_and_offer_the_others(window):
     folder = window.lib / "Twins"
     for i in range(3):
-        make_photo(folder / f"t{i}.jpg", w=300, h=200, date=f"2024:11:05 12:00:0{i}", seed=1)
+        make_photo(folder / f"t{i}.jpg", w=300, h=200, date=f"2024:11:05 12:00:0{i}", seed=1, color=(200 + i, 80, 40))     # not one the exact copy of another
     window.start_scan(window.lib, faces=False)
     page = window.pages[3]
     page.open("junk")

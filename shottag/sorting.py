@@ -99,6 +99,7 @@ class Event:
     existing: bool = False
     edge: list = field(default_factory=list)
     away: bool = False
+    named: str = ""          # "calendar": the name is an event of yours
 
 
 @dataclass
@@ -163,7 +164,7 @@ def _sessions(rows):
     return out
 
 
-def suggest_name(rows, home, gz=None):
+def suggest_name(rows, home, gz=None, language="en"):
     """A name to start from: the places of a trip, or the day."""
     if home:
         towns = Counter()
@@ -177,7 +178,7 @@ def suggest_name(rows, home, gz=None):
                     near = gz.towns_near(g[0], g[1], NAME_KM)
                     if near:
                         town = max(near, key=lambda d_p: d_p[1].population)[1]
-                        towns[gz.english_name(town)] += 1
+                        towns[gz.town_name(town, language)] += 1
                         seen += 1
         except Exception:
             pass
@@ -188,7 +189,7 @@ def suggest_name(rows, home, gz=None):
     return ""
 
 
-def plan(items, layout, root, gz=None, name_for=None):
+def plan(items, layout, root, gz=None, name_for=None, language="en"):
     """Album proposals for a camera folder. name_for(rows, home) may replace the suggested name."""
     rows = []
     for it in items:
@@ -290,7 +291,7 @@ def plan(items, layout, root, gz=None, name_for=None):
         if match:
             folder, name, ex = match.folder, match.name, True
         else:
-            name = (name_for(r, home) if name_for else suggest_name(r, home, gz)) or ""
+            name = (name_for(r, home) if name_for else suggest_name(r, home, gz, language)) or ""
             folder = Path(root) / library.render(layout, start, end, name or "Album")
             ex = False
         ev = Event([it for _t, it, _g in r], start, end, name, folder, ex, edge, g["away"])

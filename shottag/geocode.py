@@ -184,15 +184,19 @@ class Gazetteer:
 
     def english_name(self, place):
         """A town's name in English ("Bruges"), from GeoNames' names by language; its usual name when there is none."""
-        if not hasattr(self, "_english"):
-            self._english = {}
+        return self.town_name(place, "en")
+
+    def town_name(self, place, language):
+        """The same, in English or French."""
+        if not hasattr(self, "_names"):
+            self._names = {}
             try:
                 with open(Path(__file__).resolve().parent / "data" / "place_names.tsv", encoding="utf-8") as f:
                     for c in (line.rstrip("\n").split("\t") for line in f if not line.startswith("#")):
-                        self._english[c[0]] = c[1]
+                        self._names[c[0]] = dict(en=c[1], fr=c[2])
             except OSError:
                 pass
-        return self._english.get(place.gid) or place.name
+        return self._names.get(place.gid, {}).get(language) or place.name
 
     def country_name(self, cc):
         """The country's name in English, as photo programs write it (Türkiye, not Turkey)."""
