@@ -1,6 +1,28 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
+
+A new interface, with one way through it: open a folder, answer two questions, check, apply.
+
+- One setup screen instead of a separate "Sort my pictures": albums yes or no, Cloud AI yes or no, with the number of
+  photos and the cost.
+- One scan that reads, finds faces, asks Cloud AI and suggests albums. Stop keeps what is done, and a folder you come
+  back to goes on where it was.
+- The Photos page shows where each file would go. Albums, junk, screenshots and the Recycle Bin are only shown there
+  until you apply.
+- One "Apply changes…" for details, moves and deletions, with a full list first. One line in the Journal takes it back.
+- Everything you decide is kept when you close the app, and `Ctrl+Z` takes back the last decision.
+- Cloud AI looks at each photo once, for keywords, a description, a score, the text in it, and a place or date it can
+  read. No second comparison by another model. The description is written into the photo with your yes, unless it has one.
+- `Delete` is the only key that puts a photo in the Recycle Bin.
+- The app is in English only. Folder names in French, Dutch and other languages are still understood.
+- Gone: the picture model on this computer (keywords, memes, search in plain words) and Windows' text reading. The
+  installer no longer carries the model's 390 MB. What they found before is still searchable.
+- Gone: the marks Print, Share and Private. Those already in your files stay there.
+
+## 0.3.0 to 0.6.2
+
+See the notes of each [release](https://github.com/tophe323/ShotTag/releases). Among them:
 
 - Before a written file replaces the original, its picture or video data is compared with the
   original's, without metadata. Any difference, or a file type the check cannot read, leaves the

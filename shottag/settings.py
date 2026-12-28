@@ -1,31 +1,26 @@
 """The user's choices, saved in settings.json. A damaged file or unknown value falls back to the
-default. API keys are not here: they live in Windows Credential Manager (see secrets.py)."""
+default. What an older version kept here and this one does not use stays in the file, so that going
+back to it works. API keys are not here: they live in Windows Credential Manager (see keys.py)."""
 import json
-from . import i18n, theme, tools
+from . import theme, tools
 
 CHOICES = {
-    "language": tuple(i18n.LANGUAGES),
     "theme": theme.MODES,
     "mode": ("sidecar", "infile"),
-    "place_ai": ("gemini", "claude"),
     "score_ai": ("claude", "gemini", "local"),
-    "faces_view": ("list", "thumbs"),
     "faces_zoom": (100, 200, 400),
     "faces_order": ("folder", "best", "weakest"),
 }
 DEFAULTS = {
-    "language": "fr",
     "theme": "auto",         # "auto" follows Windows
     "mode": "infile",      # in the photo itself: what other programs read first
-    "place_ai": "gemini",
-    "score_ai": "claude",    # keywords, score and ideas: Haiku looks, Sonnet compares the best (score.py)
+    "score_ai": "claude",    # which Cloud AI; "local": none
     "gemini_model": "gemini-3.5-flash-lite",
-    "claude_model": "claude-haiku-5-5",
+    "scan_claude": "claude-haiku-5-5",       # not claude_model, 0.6's for places: a dearer one chosen there does not raise the price here
     "last_folder": "",
-    "faces_view": "list",    # the People page: a list or thumbnails, their size, and their order
-    "faces_zoom": 100,
-    "faces_order": "folder",
-    "skip_welcome": False,
+    "faces_zoom": 100,       # the People page: how big its faces are, and their order
+    "faces_order": "best",
+    "photo_size": 1,         # the Photos page: small, medium or big photos
     # Sorting pictures: where albums go and how their folders are named (library.Layout as a dict)
     "pictures_root": "",
     "layout": {},
@@ -38,21 +33,21 @@ def path():
     return tools.app_data() / "settings.json"
 
 
-def load():
-    s = dict(DEFAULTS)
+def _in_file():
     try:
         data = json.loads(path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        data = {}
-    if isinstance(data, dict):
-        for k, v in data.items():
-            if k not in DEFAULTS or not isinstance(v, type(DEFAULTS[k])):
-                continue
-            if k in CHOICES and v not in CHOICES[k]:
-                continue
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def load():
+    s = dict(DEFAULTS)
+    for k, v in _in_file().items():
+        if k in DEFAULTS and isinstance(v, type(DEFAULTS[k])) and (k not in CHOICES or v in CHOICES[k]):
             s[k] = v
     return s
 
 
 def save(s):
-    path().write_text(json.dumps({k: s[k] for k in DEFAULTS if k in s}, indent=1, ensure_ascii=False), encoding="utf-8")
+    path().write_text(json.dumps({**_in_file(), **{k: s[k] for k in DEFAULTS if k in s}}, indent=1, ensure_ascii=False), encoding="utf-8")

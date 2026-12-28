@@ -20,10 +20,6 @@ def exiftool_exe():
     return vendor("exiftool", "exiftool.exe")
 
 
-def ffmpeg_exe():
-    return vendor("ffmpeg", "bin", "ffmpeg.exe")
-
-
 def run(cmd, **kw):
     return subprocess.run([str(c) for c in cmd], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", creationflags=NOWIN, **kw)

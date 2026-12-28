@@ -2,7 +2,7 @@
 import json, re
 from pathlib import Path
 import pytest
-from shottag import i18n, settings, theme
+from shottag import settings, theme
 
 
 def light_of(colour):
@@ -22,11 +22,9 @@ def window(qapp_instance, monkeypatch):
     from shottag.ui import MainWindow
     monkeypatch.setattr(theme, "windows_is_dark", lambda: False)
     w = MainWindow()
-    w.lang_box.setCurrentIndex(0)
     yield w
     w.close()
     theme.apply_theme(qapp_instance, "light")
-    i18n.set_language("en")
 
 
 def test_both_looks_name_the_same_colours_and_the_style_uses_no_other():
@@ -87,7 +85,7 @@ def test_an_unknown_look_in_the_settings_file_is_ignored():
 def test_no_colour_is_written_outside_theme():
     """A colour set on one widget would stay the same in the other look."""
     root = Path(theme.__file__).parent
-    for f in ("ui.py", "sortui.py", "photosui.py", "widgets.py"):
+    for f in ("ui.py", "photosui.py", "widgets.py", "shell.py", "folders.py", "review.py", "peopleui.py", "journalui.py", "searchui.py", "settingsui.py"):
         for line in (root / f).read_text(encoding="utf-8").splitlines():
             assert not re.search(r"#[0-9a-fA-F]{6}\b|QColor\(\d", line), (f, line)
 
@@ -105,7 +103,7 @@ def test_the_small_pictures_of_the_look_exist_and_go_in_the_installer():
         assert f.is_file() and f"shottag\\data\\{f.name};" in build, f
 
 
-def test_the_window_fits_a_small_screen_in_every_language(window):
+def test_the_window_fits_a_small_screen(window):
     from PySide6.QtGui import QFontDatabase
     from PySide6.QtWidgets import QSplitter
     for f in ("segoeui.ttf", "segoeuib.ttf", "seguisb.ttf"):            # the test screen has no fonts of its own
@@ -114,7 +112,5 @@ def test_the_window_fits_a_small_screen_in_every_language(window):
     for part in window.findChildren(QSplitter):
         part.show()                                                     # the tables, hidden while there is nothing to review
     room = 1280 - 260 - 48                                              # the screen, less the menu and the margins
-    for n in range(window.lang_box.count()):
-        window.lang_box.setCurrentIndex(n)
-        for i in range(window.stack.count()):
-            assert window.stack.widget(i).minimumSizeHint().width() <= room, (n, i)
+    for i in range(window.stack.count()):
+        assert window.stack.widget(i).minimumSizeHint().width() <= room, i

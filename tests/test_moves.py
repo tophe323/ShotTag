@@ -1,7 +1,6 @@
 """Moving pictures into albums, and deleting the ones you choose: nothing lost, nothing
 overwritten, nothing changed; every move journaled and undone exactly; deleting only after a
 yes, and only into the Recycle Bin. Invented files only."""
-import os
 from pathlib import Path
 import pytest
 from helpers.media import make_photo, sha256, tree_hashes

@@ -1,7 +1,7 @@
 ; Per-user install: no administrator password, no separate downloads.
 [Setup]
 AppName=ShotTag
-AppVersion=0.6.2
+AppVersion=0.7.0
 AppPublisher=ShotTag
 DefaultDirName={localappdata}\Programs\ShotTag
 DefaultGroupName=ShotTag
@@ -19,18 +19,14 @@ ArchitecturesAllowed=x64compatible
 UninstallDisplayIcon={app}\ShotTag.exe
 WizardStyle=modern
 SetupIconFile=..\assets\shottag.ico
-ShowLanguageDialog=yes
-LanguageDetectionMethod=none
 
 [Languages]
-Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
-Name: "nl"; MessagesFile: "compiler:Languages\Dutch.isl"
 
-[CustomMessages]
-en.OpenNow=Open ShotTag now
-fr.OpenNow=Ouvrir ShotTag maintenant
-nl.OpenNow=ShotTag nu openen
+; The app's own parts, all of them: an update leaves nothing of the older version behind (0.6's picture model, 390 MB).
+; Your data is elsewhere, in the data folder you chose.
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\_internal"
 
 [Files]
 Source: "..\dist\ShotTag\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
@@ -40,4 +36,4 @@ Name: "{userprograms}\ShotTag"; Filename: "{app}\ShotTag.exe"
 Name: "{userdesktop}\ShotTag"; Filename: "{app}\ShotTag.exe"
 
 [Run]
-Filename: "{app}\ShotTag.exe"; Description: "{cm:OpenNow}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\ShotTag.exe"; Description: "Open ShotTag now"; Flags: nowait postinstall skipifsilent

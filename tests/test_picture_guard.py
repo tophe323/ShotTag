@@ -5,7 +5,7 @@
    be checked, leaves the original as it was and marks the file failed.
 2. After each batch, a copy of the journal is kept beside the photos (.shottag folder). Undo
    works from it alone when the journal on C: is gone. It holds metadata bytes, never photos."""
-import os, shutil, sqlite3
+import sqlite3
 from pathlib import Path
 import pytest
 from helpers.media import make_photo, sha256, image_data_hash, tree_hashes

@@ -1,7 +1,6 @@
 """Writing never damages an original: picture data byte-identical after an in-file write, whole
 file identical in sidecar mode, every value reads back through ExifTool and Exiv2, undo restores
 every file exactly (by hash), and the dry run touches nothing."""
-import shutil
 from pathlib import Path
 import pytest
 from helpers.media import (make_photo, sha256, tree_hashes, image_data_hash, pixels, exiv2_values,

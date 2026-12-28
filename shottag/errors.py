@@ -66,13 +66,12 @@ def hook():
 
 def show(text):
     from PySide6.QtWidgets import QApplication, QMessageBox
-    from .i18n import tr
     if not QApplication.instance():
         return
-    box = QMessageBox(QMessageBox.Warning, config.APP, tr("Something went wrong, and this step stopped.") + "\n\n" + text,
+    box = QMessageBox(QMessageBox.Warning, config.APP, "Something went wrong, and this step stopped." + "\n\n" + text,
                       parent=QApplication.activeWindow())
-    box.setInformativeText(tr("The error log has the details."))
-    see = box.addButton(tr("Open the log folder"), QMessageBox.ActionRole)
+    box.setInformativeText("The error log has the details.")
+    see = box.addButton("Open the log folder", QMessageBox.ActionRole)
     box.addButton(QMessageBox.Close)
     box.exec()
     if box.clickedButton() is see:

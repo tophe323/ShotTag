@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from helpers import videos as V
 from helpers.media import sha256, tree_hashes, exiftool_json, exiv2_values, image_data_hash
-from shottag import scan, writer, journal, proposals as P, config
+from shottag import scan, writer, journal, proposals as P
 from shottag.exif import ExifTool
 
 HERE = Path(__file__).parent / "real_samples"

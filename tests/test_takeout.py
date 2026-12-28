@@ -1,7 +1,7 @@
 """Google Takeout import: each photo finds its JSON despite Takeout's name quirks (cut names,
 supplemental-metadata, (1) duplicates, -edited copies), and people, favourite, date and position
 become proposals that write and read back like any other."""
-import json, shutil
+import json
 import pytest
 from helpers.media import make_photo, tree_hashes, exiftool_json, exiv2_values
 from helpers import videos as V

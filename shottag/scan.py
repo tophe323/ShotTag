@@ -30,6 +30,7 @@ class Item:
     iptc: bool = False         # the file already has an IPTC block
     iptc_utf8: bool = False    # ... marked as UTF-8
     camera: str = ""           # make, handler and encoder names: "GoPro", "DJI"...
+    about: str = ""            # the description or caption in the file
     event: str = None          # the album's name, XMP-iptcExt:Event
     offset: str = None         # the photo's own UTC offset, "+01:00"
     faces: list = field(default_factory=list)   # people named in ShotTag's local face index (never written here)
@@ -190,6 +191,11 @@ def apply_meta(item, m):
         ev = ev.get("x-default") or next(iter(ev.values()), None)
     if ev not in (None, ""):
         item.event = str(ev)
+    said = get("Description", "Caption-Abstract", "ImageDescription")
+    if isinstance(said, dict):
+        said = said.get("x-default") or next(iter(said.values()), None)
+    if said is not None and str(said).strip():
+        item.about = str(said).strip()
     if m.get("Version") not in (None, ""):
         item.shottag_version = str(m["Version"])
     if "Role" in m:                     # the sidecar's list, when there is one, wins
@@ -303,27 +309,3 @@ def scan(root, progress=None, cancelled=lambda: False, et=None, tracks=True, unr
             et.close()
     return out
 
-
-def scan_folders(folders, progress=None, cancelled=lambda: False, et=None, unread=None):
-    """Several folders (albums just made), each read with its parent as the root, so the album's
-    own name counts as a folder name for its date."""
-    jobs = [(p, Path(f).parent) for f in folders for p in list_media(f)]
-    own = et is None
-    et = et or exif.ExifTool()
-    out = []
-    try:
-        for i in range(0, len(jobs), config.SCAN_CHUNK):
-            if cancelled():
-                break
-            chunk = jobs[i:i + config.SCAN_CHUNK]
-            by_root = {}
-            for p, r in chunk:
-                by_root.setdefault(r, []).append(p)
-            for r, paths in by_root.items():
-                out += read_items(paths, r, et, unread=unread, cancelled=cancelled)
-            if progress:
-                progress(min(i + config.SCAN_CHUNK, len(jobs)), len(jobs))
-    finally:
-        if own:
-            et.close()
-    return out

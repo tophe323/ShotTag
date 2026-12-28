@@ -1,11 +1,10 @@
 """Faces you do not want to name are ignored, a face joins someone already named without typing the
 name again, and these answers survive the photo being written. Invented fingerprints and names."""
-from pathlib import Path
 import numpy as np
 import pytest
 from PySide6.QtCore import Qt
 from helpers.media import make_photo
-from shottag import faces as F, people, proposals as P
+from shottag import faces as F, people
 from shottag.scan import Item
 from test_face_review import add, near, unit
 
@@ -119,232 +118,6 @@ def test_a_photo_that_cannot_be_opened_now_keeps_its_faces(faces, monkeypatch):
     idx.close()
 
 
-# --- the page
-
-@pytest.fixture
-def page(qapp_instance, faces):
-    from shottag import i18n
-    from shottag.ui import MainWindow
-    idx, items, ids = faces
-    w = MainWindow()
-    w.lang_box.setCurrentIndex(0)
-    w._face_index, w.items = idx, items
-    w.update_people()
-    w.resize(1280, 800)
-    w.show()
-    w.go(3)
-    pg = w.pages[2]
-    pg.ids = ids
-    yield pg
-    w.close()
-    w.close_databases()
-    i18n.set_language("en")
-
-
-def choose(lst, ids):
-    lst.clearSelection()
-    for i in range(lst.count()):
-        v = lst.item(i).data(Qt.UserRole)
-        if set(v if isinstance(v, list) else [v]) & set(ids):
-            lst.setCurrentItem(lst.item(i)) if not lst.selectedItems() else None
-            lst.item(i).setSelected(True)
-
-
-def listed(lst):
-    out = set()
-    for i in range(lst.count()):
-        v = lst.item(i).data(Qt.UserRole)
-        out |= set(v if isinstance(v, list) else [v])
-    return out
-
-
-def known(page):
-    page.known_button.click()
-    assert page.win.stack.currentIndex() == page.win.KNOWN
-    return page.win.known_page
-
-
-def test_known_faces_have_a_page_of_their_own(page):
-    """Reached from the People page and from Settings; the way back is on it."""
-    w = page.win
-    assert "1" in page.known_button.text()                       # one person named
-    k = known(page)
-    assert k.isVisible() and k.person.currentText() == "Odile" and "Odile" in k.not_this.text()
-    k.back_button.click()
-    assert page.isVisible()
-    w.go(w.SETTINGS)
-    w.settings_page.known_button.click()
-    assert k.isVisible()
-
-
-def test_known_faces_says_so_when_nobody_is_named(page):
-    page.win.face_index().name([page.ids["odile"]], None)
-    k = known(page)
-    assert k.empty.isVisible() and not k.faces.isVisible() and not k.not_this.isVisible()
-
-
-def test_enter_gives_the_name_and_accepts_nothing(page):
-    from PySide6.QtTest import QTest
-    page.win.activateWindow()
-    choose(page.faces, page.ids["jan"])
-    page.name_edit.setFocus()
-    QTest.keyClicks(page.name_edit, "Jan")
-    QTest.keyClick(page.name_edit, Qt.Key_Return)
-    assert "Jan" in page.win.face_index().names()
-    assert not any(p.status == "accepted" for p in page.win.proposals)
-
-
-def test_ignore_several_then_see_them_and_bring_one_back(page):
-    ids = page.ids
-    choose(page.faces, ids["passer"] + ids["jan"])
-    page.ignore_button.click()
-    assert not listed(page.faces) & set(ids["passer"] + ids["jan"])
-    assert "2" in page.ignored_button.text()
-    page.ignored_button.click()
-    assert listed(page.faces) == set(ids["passer"] + ids["jan"])
-    choose(page.faces, ids["jan"])
-    page.ignore_button.click()                                   # now "Stop ignoring"
-    assert listed(page.faces) == set(ids["passer"])
-    page.ignored_button.click()
-    assert set(ids["jan"]) <= listed(page.faces)
-
-
-def test_link_to_someone_already_named_without_typing(page):
-    ids = page.ids
-    choose(page.faces, ids["jan"])
-    menu = page.people_menu()
-    assert [a.text() for a in menu.actions()] == ["Odile"]
-    menu.actions()[0].trigger()
-    assert set(ids["jan"]) <= {f["id"] for f in page.win.face_index().faces_of("Odile") if f["named"]}
-    assert not listed(page.faces) & set(ids["jan"])
-
-
-def test_the_name_box_knows_the_names_and_their_spelling(page):
-    c = page.name_edit.completer()
-    c.setCompletionPrefix("dil")
-    assert c.completionCount() == 1 and c.currentCompletion() == "Odile"
-    choose(page.faces, page.ids["jan"])
-    page.name_edit.setText(" odile ")
-    page.name_button.click()
-    assert page.win.face_index().names() == ["Odile"]
-
-
-def test_a_proposed_face_moves_to_someone_else_or_is_ignored(page):
-    ids, idx = page.ids, page.win.face_index()
-    idx.name(ids["jan"], "Jan")
-    k = known(page)
-    k.person.setCurrentText("Odile")
-    assert not k.link_button.isEnabled()                         # until a face is chosen
-    choose(k.faces, [ids["again"]])
-    assert k.link_button.isEnabled()
-    menu = k.people_menu("Odile")
-    assert [a.text() for a in menu.actions()] == ["Jan"]
-    menu.actions()[0].trigger()
-    assert ids["again"] in {f["id"] for f in idx.faces_of("Jan") if f["named"]}
-    assert k.person.currentText() == "Odile" and ids["again"] not in listed(k.faces)
-    k.person.setCurrentText("Jan")
-    choose(k.faces, [ids["again"]])
-    k.ignore_button.click()
-    assert ids["again"] in idx.ignored() and ids["again"] not in listed(k.faces)
-
-
-def test_right_click_offers_the_same(page):
-    texts = lambda pg: [a.text() for a in pg.face_menu().actions() if a.text()]
-    choose(page.faces, page.ids["jan"])
-    assert texts(page) == ["Link to someone", "Ignore"]
-    k = known(page)
-    choose(k.faces, [page.ids["again"]])
-    assert texts(k) == ["Not Odile (X)", "Link to someone", "Ignore"]
-
-
-# --- the photos of the People page: thumbnails, their size and their order
-
-@pytest.fixture
-def scored(page):
-    """Three faces proposed as Odile, 61, 93 and 75 %."""
-    ps = [P.Proposal(str(i.path), P.REGIONS, dict(name="Odile", x=.5, y=.5, w=.2, h=.2), None, "face",
-                     dict(name="Odile", score=n), group="g", person="Odile")
-          for i, n in zip(page.win.items, (61, 93, 75))]
-    page.win.set_proposals(ps)
-    return page
-
-
-def shown(page):
-    return [p.why_args["score"] for p in page.model.rows]
-
-
-def by(page, key):
-    page.order.setCurrentIndex(page.order.findData(key))
-    return shown(page)
-
-
-def test_photos_sort_by_how_sure_the_face_is(scored):
-    assert shown(scored) == [61, 93, 75]
-    assert by(scored, "best") == [93, 75, 61]
-    assert by(scored, "weakest") == [61, 75, 93]
-    scored.reload()
-    assert shown(scored) == [61, 75, 93]                         # kept when the page is drawn again
-    assert by(scored, "folder") == [61, 93, 75]
-
-
-def test_known_faces_sort_too(page):
-    k = known(page)
-    texts = lambda: [k.faces.item(i).text() for i in range(k.faces.count())]
-    assert texts()[0] == "named" and texts()[1].endswith("%")
-    k.order.setCurrentIndex(k.order.findData("weakest"))
-    assert texts()[0].endswith("%") and texts()[1] == "named"
-
-
-def test_thumbnails_replace_the_list_at_three_sizes(scored):
-    from PySide6.QtTest import QTest
-    assert scored.table.isVisible() and not scored.thumbs.isVisible() and not scored.size.isVisible()
-    scored.view.buttons["thumbs"].click()
-    assert scored.thumbs.isVisible() and scored.size.isVisible() and not scored.table.isVisible()
-    assert scored.size.texts() == ["100 %", "200 %", "400 %"]
-    widths = []
-    for n, b in scored.size.buttons.items():
-        b.click()
-        QTest.qWait(50)
-        widths.append(scored.thumbs.visualRect(scored.model.index(0, 0)).width())
-        photo = scored.thumbs.photo(scored.model.rows[0])
-        assert photo is None or max(photo.width(), photo.height()) <= scored.thumbs.SIDE * n // 100
-    assert widths[0] < widths[1] < widths[2] and widths[2] > 3 * widths[0]
-    from shottag import settings
-    kept = settings.load()                                       # the next start opens the same way
-    assert (kept["faces_view"], kept["faces_zoom"]) == ("thumbs", 400)
-
-
-def test_ctrl_and_the_wheel_change_the_size(scored):
-    scored.view.buttons["thumbs"].click()
-    turn(scored.thumbs.viewport(), 120, Qt.ControlModifier)
-    assert scored.size.value() == 200
-    turn(scored.thumbs.viewport(), -120, Qt.ControlModifier)
-    turn(scored.thumbs.viewport(), -120, Qt.ControlModifier)
-    assert scored.size.value() == 100
-
-
-def test_thumbnails_are_accepted_and_rejected_like_the_list(scored):
-    scored.view.buttons["thumbs"].click()
-    by(scored, "weakest")
-    sel = scored.thumbs.selectionModel()
-    sel.clearSelection()
-    for r in (0, 1):
-        sel.select(scored.model.index(r, 0), sel.SelectionFlag.Select)
-    scored.buttons["reject"].click()
-    assert {p.why_args["score"]: p.status for p in scored.win.proposals} == {61: "rejected", 75: "rejected", 93: "pending"}
-
-
-def test_hiding_the_faces_gives_the_photos_more_room(scored):
-    scored.view.buttons["thumbs"].click()
-    before = scored.thumbs.height()
-    scored.fold_button.click()
-    from PySide6.QtWidgets import QApplication
-    QApplication.processEvents()
-    assert not scored.faces.isVisible() and scored.thumbs.height() > before + 100
-    scored.fold_button.click()
-    assert scored.faces.isVisible()
-
-
 # --- looking into a photo
 
 def turn(widget, steps, keys=Qt.NoModifier, at=None):
@@ -356,11 +129,15 @@ def turn(widget, steps, keys=Qt.NoModifier, at=None):
                                                Qt.NoScrollPhase, False))
 
 
-def test_the_wheel_zooms_where_the_mouse_is(scored):
+def test_the_wheel_zooms_where_the_mouse_is(qapp_instance):
     from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QPixmap
     from PySide6.QtTest import QTest
-    scored.table.selectRow(0)
-    v = scored.preview
+    from shottag.widgets import ZoomPicture
+    v = ZoomPicture(200)
+    v.resize(400, 200)
+    v.show()
+    v.show_picture(QPixmap(300, 200))
     whole, at = v.place(), QPointF(v.width() / 2 + 40, v.height() / 2 + 20)
     under = lambda r: ((at.x() - r.x()) / r.width(), (at.y() - r.y()) / r.height())
     for _ in range(8):
@@ -372,7 +149,7 @@ def test_the_wheel_zooms_where_the_mouse_is(scored):
     assert v.zoom == 1 and v.place() == whole
     for _ in range(8):
         turn(v, 120)
-    scored.table.selectRow(1)
+    v.show_picture(QPixmap(300, 200))
     assert v.zoom == 1                                           # another photo starts whole
     turn(v, -120)
     assert v.zoom == 1                                           # never smaller than whole

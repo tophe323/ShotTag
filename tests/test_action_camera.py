@@ -1,6 +1,5 @@
 """Dates of a GoPro's or other action camera's files: numbered in the order they were taken, so photos
 with a good clock date the videos between them. Invented names, no real files."""
-import datetime as dt
 from pathlib import Path
 from shottag import proposals as P, scan
 

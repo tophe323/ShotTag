@@ -19,7 +19,6 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from . import library
-from .i18n import language
 from .scan import parse_date
 
 SESSION_GAP = dt.timedelta(minutes=90)
@@ -178,7 +177,7 @@ def suggest_name(rows, home, gz=None):
                     near = gz.towns_near(g[0], g[1], NAME_KM)
                     if near:
                         town = max(near, key=lambda d_p: d_p[1].population)[1]
-                        towns[gz.local_name(town, language())] += 1      # "Lisbonne" in French
+                        towns[gz.english_name(town)] += 1
                         seen += 1
         except Exception:
             pass

@@ -9,9 +9,8 @@ everything at once. "auto" follows Windows (Settings > Personalisation > Colours
 One meaning per colour: orange is clickable or current, green is done, red is refused or deletes."""
 import re
 from pathlib import Path
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPalette
-from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QPalette
 
 MODES = ("auto", "light", "dark")
 
@@ -77,11 +76,16 @@ QToolTip { background: @menu; color: @text; border: 1px solid @line; padding: 5p
 #brand { color: @nav_text; font-size: 16px; font-weight: 600; background: transparent; border: none; text-align: left; padding: 4px 10px; }
 #brand:hover { background: transparent; }
 #navGroup { color: @nav_group; font-size: 11px; font-weight: 700; padding: 16px 10px 4px 10px; }
-#rail QLineEdit { background: @nav_hover; color: @nav_text; border: 2px solid @nav_hover; border-radius: 10px; padding: 4px 10px; }
-#rail QLineEdit:focus { border-color: @nav_group; }
 #title { font-size: 22px; font-weight: 700; }
+#folderName { font-size: 17px; font-weight: 700; }
+#photoName { font-size: 14px; font-weight: 600; }
+#stripFolder { font-weight: 600; }
+QPushButton#stripItem { background: transparent; color: @hint; padding: 4px 8px; font-size: 13px; font-weight: 400; }
+QPushButton#stripItem:hover { background: @button; color: @accent; }
+#staged { font-size: 14px; font-weight: 600; }
 #hint, #fieldNote { color: @hint; font-size: 13px; }
 #empty_step { color: @hint; padding: 24px; }
+#empty_here { color: @hint; padding: 12px 0; }
 #welcome { font-size: 34px; font-weight: 700; }
 #big { font-size: 17px; color: @hint; }
 #warning { color: @bad; }
@@ -89,10 +93,7 @@ QToolTip { background: @menu; color: @text; border: 1px solid @line; padding: 5p
 #fieldName { background: transparent; border: none; font-weight: 600; }
 #section { background: transparent; color: @hint; font-size: 13px; font-weight: 600; }
 #rule { background: @line; border: none; max-height: 1px; min-height: 1px; }
-#choice { background: @card; border: 2px solid @card; border-radius: 22px; }
-#choice:hover { border-color: @mark; background: @hover; }
 #choiceTitle { font-size: 20px; font-weight: 700; background: transparent; border: none; }
-#choiceText { color: @hint; background: transparent; border: none; }
 QPushButton { padding: 6px 14px; border: 2px solid transparent; border-radius: 10px; background: @button; color: @accent; font-weight: 500; }
 QPushButton:hover { background: @button_hover; }
 QPushButton:focus { border-color: @mark; }
@@ -131,6 +132,10 @@ QComboBox:hover { background: @button_hover; }
 QComboBox:focus { border-color: @mark; }
 QComboBox QAbstractItemView { background: @menu; border: 1px solid @line; border-radius: 0; padding: 4px;
              selection-background-color: @selected; selection-color: @text; }
+QDateTimeEdit { background: @field; padding: 4px 10px; border: 2px solid @field; border-radius: 10px; }
+QDateTimeEdit:focus { border-color: @mark; }
+QDateTimeEdit::drop-down { border: none; width: 28px; }
+QDateTimeEdit::down-arrow { image: url({data}/arrow.png); width: 16px; height: 16px; }
 QCheckBox { background: transparent; }
 QCheckBox:disabled { color: @off; }
 QCheckBox::indicator { width: 16px; height: 16px; border: 2px solid @hint; border-radius: 5px; background: @card; }
@@ -190,39 +195,6 @@ PILLS = {
     "failed": ("bad_back", "bad"),
     "pending": ("grey_back", "grey"),
 }
-PILL_ROLE = Qt.UserRole + 1      # the status code that decides a pill's colour
-
-
-class PillDelegate(QStyledItemDelegate):
-    """Draws a status as a rounded coloured label."""
-
-    def paint(self, painter, option, index):
-        text = index.data(Qt.DisplayRole) or ""
-        opt = QStyleOptionViewItem(option)
-        self.initStyleOption(opt, index)
-        opt.text = ""
-        opt.widget.style().drawControl(QStyle.CE_ItemViewItem, opt, painter, opt.widget)
-        if not text:
-            return
-        back, fore = (c(k) for k in PILLS.get(index.data(PILL_ROLE), PILLS["pending"]))
-        metrics = option.fontMetrics
-        r = QRectF(option.rect).adjusted(5, 4, -5, -4)
-        width = min(r.width(), metrics.horizontalAdvance(text) + 18)
-        pill = QRectF(r.x(), r.y(), width, r.height())
-        painter.save()
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(back))
-        painter.drawRoundedRect(pill, r.height() / 2, r.height() / 2)
-        painter.setPen(QColor(fore))
-        painter.drawText(pill.adjusted(9, 0, -9, 0), Qt.AlignLeft | Qt.AlignVCenter,
-                         metrics.elidedText(text, Qt.ElideRight, int(width - 18)))
-        painter.restore()
-
-    def sizeHint(self, option, index):
-        hint = super().sizeHint(option, index)
-        hint.setWidth(hint.width() + 36)
-        return hint
 
 
 def table_look(t):

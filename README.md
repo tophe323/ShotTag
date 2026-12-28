@@ -6,9 +6,22 @@ ShotTag writes who is in your photos, which ones are favourites, and when and wh
 were taken, into the files themselves. It is meant for people moving their library out of
 Google Photos who want to keep that information in their own files.
 
-It reads a folder and all its subfolders, photos first, and proposes values. You accept or
-reject them, by folder or by person, mostly with the keyboard. Nothing is written until you
-have seen the list and said yes.
+There is one way through it:
+
+1. Open a folder. ShotTag asks two questions: do you want albums, and do you want Cloud AI. The number of photos
+   and the cost are on the screen before you answer.
+2. Scan. ShotTag reads the files, finds the faces, and suggests dates, places, names, keywords and albums.
+3. Go through the suggestions. Your files have not changed yet, and you can close the app and come back later.
+4. Press **Apply changes…**, read the list of everything that will happen, and say yes.
+
+## What it promises
+
+- Nothing is written, moved or deleted without your yes, after a list of what will change.
+- Every write and every move can be undone from the Journal. Deleted files go to the Windows Recycle Bin.
+- The picture itself never changes, only its metadata.
+- Faces are found and compared on your computer only. Cloud AI does see the faces in the photos you send, and the
+  screen says so each time.
+- The number of photos and the cost are always shown before anything is sent.
 
 ## What it proposes
 
@@ -19,23 +32,21 @@ have seen the list and said yes.
   difference, and a camera set to the wrong year moves as a whole, so the order and times stay.
 - **Places**, offline first: from a photo taken within the hour in the same folder, from a GoPro's
   own GPS track, or from the town in the folder name (GeoNames, no internet needed).
-  For photos still without a place, you can ask Google Gemini (default) or Anthropic Claude.
-  Before anything is sent you see the number of photos and the estimated cost, and you say yes.
-  Faces are covered with a grey box and all metadata removed before a photo leaves your computer.
+  With Cloud AI, a place recognised in the picture is suggested for a photo that has none.
 - **People**: faces are found and compared on your computer, on an NVIDIA graphics card when there
   is one. Name a face once, and ShotTag proposes that person everywhere else. A face can join someone
   already named without typing the name again, or be ignored for good (and brought back). Look through the
   proposals as a list or as thumbnails (100, 200 or 400 %), best or weakest match first, and zoom into a photo
-  with the mouse wheel. "Manage known faces" shows every face taken for a person, to correct the wrong ones.
+  with the mouse wheel. "Known faces" shows every face taken for a person, to correct the wrong ones.
   The face model scores 99.5% on the standard LFW test at the setting ShotTag uses.
 - **Google Takeout**: if the folder is a Takeout export, the JSON file beside each photo gives
   people, date and position. Its favourites show as suggestions on the Photos page.
 
 ## How it writes
 
-You choose one of two ways:
+In the file, unless you choose otherwise in Settings, Advanced:
 
-- **In the file** (default). Only the metadata changes; the picture data stays byte for byte the
+- **In the file**. Only the metadata changes; the picture data stays byte for byte the
   same. No copy of your photos is made: the journal keeps only the old metadata (about 1% of a
   photo, less for a video), which is enough for Undo to rebuild each file exactly.
   Before a written file replaces the original, ShotTag compares the picture or video data of
@@ -60,72 +71,58 @@ With every change, ShotTag also writes its own mark in the file's XMP (namespace
 `shottag:Done`, the analyses the file went through (`seen-1`...). A later version proposes again
 only what a new or improved analysis adds; files a version already went through are left alone.
 The mark is never written on its own, and Undo removes it with the rest.
-While you review an album, you can select pictures and mark the part they play, in
-`shottag:Role`: Cover (one per album, proposed by the image model; you can change it), Favourite,
-Wallpaper, Print, Share and Private. The marks are written into the files when the album is made.
 
 ## The Photos page
 
-One look at each photo gives three things: keywords, a score out of 100, and suggested marks
-(Favourite, Wallpaper, Print). You leave out the keywords you do not want, add your own, and mark
-the photo with one key: F Favourite, W Wallpaper, C Cover, P Print, S Share, H Private. Enter
-approves the photo and goes to the next. A dashed outline is only a suggestion. The page also
-works by hand, without any AI.
+The folders on the left are not real yet: they show where each file would go. Suggested albums, Screenshots, Memes,
+Review junk and the Recycle Bin are all there, and nothing moves before Apply.
 
-The score adds four parts of 0 to 25: technique, composition, people, and emotion and memory. With
-nobody in the photo, People is left out and the other three are scaled back to 100. The best make
-the album's top 5 or top 10. You choose the engine in Settings:
-- Claude (default): Haiku looks at every photo, then Sonnet compares the best 25 side by side and sets the top;
-- Gemini: it looks at every photo, and the top follows the scores;
-- this computer: free, nothing is sent. Simple keywords, a rough score, and no suggested marks.
+- **Albums** group your photos by time and place, and are named after your own pattern, found from the album folders
+  you already have. Use, rename or merge them. A photo that may belong to an album, such as the one at the airport on
+  the first day, stays out and says why. The album's name is written into each file (XMP-iptcExt:Event).
+- **Review junk** holds what looks blurred, dark, repeated or not worth keeping, with the reason and who says so
+  (your computer or Cloud AI). You keep each photo or put it in the Recycle Bin.
+- **Marks**: Favourite, Wallpaper and Cover (one per album), written as `shottag:Role`. Favourite also gives five
+  stars. The marks Print, Share and Private of older versions stay in the files.
 
-With Claude or Gemini, photos leave the computer with faces visible, at most 1000 pixels wide and
-without metadata or names. ShotTag first shows how many photos would go and what it should cost.
-What you approve is written like any other change: the keywords, `shottag:Role` for the marks,
-`shottag:Score` (0 to 100), `shottag:ScoreTechnique`, `ScoreComposition`, `ScorePeople` (absent
-when nobody is in the photo), `ScoreEmotion`, `ScoreBy` (the model), `Top` (the place, 1 to 10) and
-`TopBy`. Favourite also gives the photo five stars. A score alone never touches the stars. Scores
-from different models do not compare, so changing engine scores the album again.
+The keys are the same everywhere: `A` yes, `R` no, `F` `W` `C` marks, `M` move, `N` next, `Space` large, `Ctrl+Z` take
+back. Only `Delete` puts a photo in the Recycle Bin, and it waits for Apply like the rest.
 
-The menu lists five sections under Photos: Worth deleting, Memes, Screenshots, Near-duplicates and
-Documents (receipts, tickets, labels, signs). The AI puts a photo in one of them during the same look
-(`shottag:Kind`); near-duplicates are found on this computer, with the best shot of each group first.
-Worth deleting also names the folders where nearly everything is. If the AI is wrong, right-click and take
-the photo out.
+## Cloud AI
 
-Right-click a photo to open its folder or delete it; the Delete key works too, on one photo or
-several (Ctrl, Shift). ShotTag asks once, then sends them to the Recycle Bin. Nothing is ever deleted by itself.
+It is optional, with Claude or Gemini and your own key. Each photo is looked at once. The answer holds keywords, a
+description, the text in the picture, a score out of 100, what kind of picture it is, and sometimes a place or a date
+read on it. Photos are sent as they are, faces visible, at most 1000 pixels wide, without metadata, file names or names
+of people. 1,000 photos cost about $0.59 with Claude Haiku (prices of December 2026).
 
-Photos the AI already looked at are skipped unless you ask to do them again. Each answer is kept on this
-computer as soon as it arrives, so closing the app before Write loses nothing. A file deleted or
-moved while ShotTag writes is skipped, and the rest goes on.
+You can stop at any moment and go on later. An answer is kept on your computer as soon as it arrives, so no photo is
+paid for twice.
 
-The search box finds pictures by keywords, people, place, album, words like "cat on a sofa", and
-the text inside them (a number plate, a sign). For that, its page reads the folder once, on this
-computer: the SigLIP model looks at each picture and Windows' own OCR reads the text, which stays
-in ShotTag's search index and is not written into the files.
+What you accept is written like any other change: the keywords, the description (XMP `dc:description`, IPTC caption, EXIF
+`ImageDescription`; never over a text already there), `shottag:Score` (0 to 100),
+`shottag:ScoreTechnique`, `ScoreComposition`, `ScorePeople` (absent when nobody is in the photo), `ScoreEmotion`,
+`ScoreBy` (the model) and `shottag:Kind`. The text read in a picture stays on your computer, for the search.
 
-The look follows Windows, light or dark; you can choose one in Settings.
+Without Cloud AI, dates, places, faces, albums, near-copies and blurred photos still work. Memes and the search in plain
+words need it.
 
-## Sort my pictures
+## Search
 
-Point ShotTag at the folder your phone fills (Camera Uploads, DCIM). It groups the pictures into
-events by time and place, and proposes an album folder for each, named after your own pattern
-(set in Settings, found from your existing album folders). Pictures that probably belong but do not
-fit cleanly, such as the ones at the airport the day a trip starts, are asked about with the
-reason. Screenshots, memes and poor pictures are set apart for you to keep or delete. Nothing moves
-before a dry run and your yes; a file is never overwritten; deleting means the Recycle Bin; every
-move can be undone. The album's name is written into each file (XMP-iptcExt:Event). Videos (MP4, MOV, M4V, 3GP, GoPro, DJI) get
-their date and position in the QuickTime tags phones use; AVI, MTS, MPG, WMV and MKV cannot
-hold a position, and ShotTag says so for each such file.
+The search finds every photo ShotTag has read, in whichever folder, by name, date, place, person, album and keyword. For
+photos Cloud AI has seen, it also finds the description and the text in the picture.
+
+## Videos
+
+MP4, MOV, M4V, 3GP, GoPro and DJI files get their date and position in the QuickTime tags phones use. AVI, MTS, MPG, WMV
+and MKV cannot hold a position, and ShotTag says so for each such file.
+
+## When something goes wrong
 
 Every write is in the journal with the old value. Undo puts every file of a batch back exactly
 as it was, checked by hash.
 
-The interface is in French, English and Dutch.
-
 If a file cannot be read, ShotTag reads the others and says which one was left out. What it did and what
-went wrong is in `%LOCALAPPDATA%\ShotTag\logs` (Settings, Open the log folder). The log stays on your
+went wrong is in `%LOCALAPPDATA%\ShotTag\logs` (Settings, Advanced). The log stays on your
 computer and names your files, so look before you attach it to an issue.
 
 ## Install

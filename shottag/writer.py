@@ -10,18 +10,17 @@ Two modes:
 plan() is the dry run: it says what would change in each file and touches nothing.
 apply() writes, reads every value back, and journals each file before moving on.
 undo() restores each file of a batch and checks the result by hash."""
-import hashlib, os, shutil
+import hashlib, json, os, shutil, struct
 from dataclasses import dataclass, field
 from pathlib import Path
-from . import config, exif, journal as journal_mod, proposals as P, tools
-from .i18n import N_
-from .proposals import DATE, GPS, PEOPLE, FAVOURITE, REGIONS, PLACE, KEYWORDS, EVENT, TAGS, WORDS, ROLES, SCORE
+from . import config, exif, journal as journal_mod, proposals as P
+from .proposals import DATE, GPS, PEOPLE, FAVOURITE, REGIONS, PLACE, KEYWORDS, EVENT, WORDS, ROLES, SCORE, ABOUT
 from .scan import kind_of, sidecar_of
 
 SIDECAR, INFILE = "sidecar", "infile"
 
 # Results, stored in English and translated when shown
-MESSAGES = [N_(t) for t in (
+MESSAGES = [t for t in (
     "Written in the file.",
     "Written in the sidecar {name}.",
     "Not possible: a {ext} file cannot store this. Nothing was written.",
@@ -100,7 +99,8 @@ def plan(proposals, items, mode):
             fp.message = "Not possible: a {ext} file cannot store this. Nothing was written."
             fp.message_args = dict(ext=Path(path).suffix.upper().lstrip("."))
         merged = {}
-        seen = []                            # keywords for what is seen, in the interface language
+        gone = set()                         # names you replaced in this photo
+        seen = []                            # keywords for what is seen
         for p in props:
             if p.field == PEOPLE:
                 merged.setdefault(PEOPLE, list(it.people if it else []))
@@ -108,15 +108,18 @@ def plan(proposals, items, mode):
                     if n not in merged[PEOPLE]:
                         merged[PEOPLE].append(n)
             elif p.field == REGIONS:
-                merged[REGIONS] = _merge_regions(merged.get(REGIONS, it.regions if it else []),
-                                                 p.new if isinstance(p.new, list) else [p.new])
+                there, was = merged.get(REGIONS, it.regions if it else []), p.why_args.get("was")
+                if was:                       # this very face had another name: it is replaced, not joined
+                    there = [r for r in there if not (r.get("name") == was and abs(r["x"] - p.new["x"]) < p.new["w"] / 2
+                                                      and abs(r["y"] - p.new["y"]) < p.new["h"] / 2)]
+                    if not any(r.get("name") == was for r in there):
+                        gone.add(was)
+                        merged[PEOPLE] = [n for n in merged.get(PEOPLE, it.people if it else []) if n != was]
+                merged[REGIONS] = _merge_regions(there, p.new if isinstance(p.new, list) else [p.new])
                 names = merged.setdefault(PEOPLE, list(it.people if it else []))
                 for r in (p.new if isinstance(p.new, list) else [p.new]):
                     if r["name"] not in names:
                         names.append(r["name"])
-            elif p.field == TAGS:
-                from .i18n import tr
-                seen += [tr(t) for t in (p.new if isinstance(p.new, list) else [p.new])]
             elif p.field == WORDS:
                 seen += p.new
             elif p.field == ROLES:
@@ -126,6 +129,9 @@ def plan(proposals, items, mode):
             elif p.field == SCORE:
                 if p.new != (it.score if it else None):
                     merged[SCORE] = p.new
+            elif p.field == ABOUT:
+                if not (it and it.about):         # nor is a description
+                    merged[ABOUT] = p.new
             elif p.field == PLACE:
                 if not (it and it.place):         # place text already in the file is never overwritten
                     merged[PLACE] = p.new
@@ -133,12 +139,12 @@ def plan(proposals, items, mode):
                 merged[p.field] = p.new
         # Every name also becomes a keyword, as Lightroom does, and so does what is seen.
         # Keywords already there stay, none twice.
-        kw = list(it.keywords if it else [])
+        kw = [k for k in (it.keywords if it else []) if k not in gone]
         added = []
         for n in merged.get(PEOPLE, []) + seen:
             if n not in kw and n not in added:
                 added.append(n)
-        if added:
+        if added or gone:
             merged[KEYWORDS] = kw + added
         if it:
             # "score" is marked only with a score: a rejected one can be asked for again
@@ -149,7 +155,7 @@ def plan(proposals, items, mode):
                PEOPLE: it.people if it else [], FAVOURITE: bool(it and it.rating >= config.FAVOURITE_RATING),
                REGIONS: it.regions if it else [], KEYWORDS: it.keywords if it else [], PLACE: None,
                EVENT: it.event if it else None, ROLES: it.roles if it else [],
-               SCORE: it.score if it else None}
+               SCORE: it.score if it else None, ABOUT: it.about if it else None}
         for f, v in merged.items():
             fp.changes.append((f, old.get(f), v))
         if fp.possible and not fp.changes:
@@ -214,8 +220,11 @@ def assignments(fp, width=0, height=0):
         elif f == KEYWORDS:
             # "-=" then "+=": adds the name once, and leaves every other keyword where it is.
             # A sidecar gets the whole list: the photo's own keywords, then the new names.
+            tags = ["XMP-dc:Subject"] + (["IPTC:Keywords"] if iptc else []) + (["XMP-lr:HierarchicalSubject"] if fp.hierarchical else [])
+            for n in [k for k in old or [] if k not in new]:        # a name you replaced
+                a += [f"-{t}-={n}" for t in tags]
+                wrote_iptc = wrote_iptc or iptc
             for n in (new if side else [k for k in new if k not in (old or [])]):
-                tags = ["XMP-dc:Subject"] + (["IPTC:Keywords"] if iptc else []) +                        (["XMP-lr:HierarchicalSubject"] if fp.hierarchical else [])
                 for t in tags:
                     a += [f"-{t}-={n}", f"-{t}+={n}"]
                 wrote_iptc = wrote_iptc or iptc
@@ -225,6 +234,10 @@ def assignments(fp, width=0, height=0):
             a += [f"-XMP-shottag:Role={r}" for r in new] or ["-XMP-shottag:Role="]
         elif f == SCORE:         # an empty value removes the tag: nobody in the photo, or no longer in the top
             a += [f"-XMP-shottag:{t}={'' if new.get(k) is None else new[k]}" for t, k in SCORE_TAGS]
+        elif f == ABOUT:
+            tags = ["XMP-dc:Description"] + (["IPTC:Caption-Abstract"] if iptc else []) + ([] if xmp_only or video else ["EXIF:ImageDescription"])
+            a += [f"-{t}={new}" for t in tags]
+            wrote_iptc = wrote_iptc or iptc
         elif f == PLACE:
             pairs = [("XMP-photoshop:City", "city"), ("XMP-photoshop:State", "state"),
                      ("XMP-photoshop:Country", "country"), ("XMP-iptcCore:CountryCode", "cc")]
@@ -271,8 +284,10 @@ def compare(fp, it):
             probs.append(f"score {it.score} != {new}")
         elif f == EVENT and it.event != new:
             probs.append(f"event {it.event} != {new}")
-        elif f == KEYWORDS and any(k not in it.keywords for k in new):
+        elif f == KEYWORDS and (any(k not in it.keywords for k in new) or any(k in it.keywords for k in _old or [] if k not in new)):
             probs.append(f"keywords {it.keywords} != {new}")
+        elif f == ABOUT and it.about != new:
+            probs.append(f"description {it.about} != {new}")
         elif f == PLACE and any(it.place.get(k) != v for k, v in new.items() if v):
             probs.append(f"place {it.place} != {new}")
     if fp.changes:
@@ -393,26 +408,177 @@ def _read_range(path, start, end):
         return f.read(end - start)
 
 
-def _rebuild(current, keep_start, keep_end, patch):
-    """The file as it was: the current file's unchanged start and end around the old bytes.
-    Written to a temporary file next to it, then swapped in."""
-    current = Path(current)
-    size = current.stat().st_size
-    tmp = current.with_name(current.stem + ".shottag-undo" + current.suffix)
-    with open(current, "rb") as src, open(tmp, "wb") as out:
-        left = keep_start
-        while left:
-            chunk = src.read(min(CHUNK, left))
-            out.write(chunk)
-            left -= len(chunk)
-        out.write(patch)
-        src.seek(size - keep_end)
-        while True:
-            chunk = src.read(CHUNK)
-            if not chunk:
+# --- Videos. An action camera writes its tags after the video data, or leaves room before it; ExifTool puts them
+# elsewhere, and the data itself, untouched, sits at another place of the file. Between the first and the last byte
+# that differ lies then the whole video: the journal says where the data went instead of keeping a copy of it.
+
+class _File:
+    """The bytes of a file, or of the file as it was before a write (from the present one and the old bytes)."""
+
+    def __init__(self, path, keep_start=None, keep_end=0, patch=b""):
+        self.path, self.now = path, Path(path).stat().st_size
+        self.runs = [(None, 0, self.now)] if keep_start is None else \
+            [(None, 0, keep_start), (patch, 0, len(patch)), (None, self.now - keep_end, keep_end)]
+        self.size = sum(n for _b, _a, n in self.runs)
+        self.f = open(path, "rb")
+
+    def read(self, at, n):
+        out = b""
+        for data, start, length in self.runs:
+            if at < length and n:
+                k = min(n, length - at)
+                if data is None:
+                    self.f.seek(start + at)
+                    out += self.f.read(k)
+                else:
+                    out += data[start + at:start + at + k]
+                at, n = at + k, n - k
+            at -= min(at, length)
+        return out
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_a):
+        self.f.close()
+
+
+def _video_data(f):
+    """[(start, length)] of the video data (the mdat boxes) of an MP4 or MOV file."""
+    out, at = [], 0
+    while at + 8 <= f.size:
+        size, kind = struct.unpack(">I4s", f.read(at, 8))
+        head = 8
+        if at == 0 and kind not in (b"ftyp", b"moov", b"mdat", b"free", b"skip", b"wide", b"pnot"):
+            return []
+        if size == 1:
+            size, head = struct.unpack(">Q", f.read(at + 8, 8))[0], 16
+        size = size or f.size - at
+        if size < head:
+            break
+        if kind == b"mdat":
+            out.append((at + head, min(size, f.size - at) - head))
+        at += size
+    return out
+
+
+def moved_parts(old, new, pre, suf):
+    """(parts, patch) for the bytes between pre and suf of the old file when most of them are in the new one at
+    another place, else None. parts: [[place in the new file, or -1 for the next bytes of patch, how many]]."""
+    end, spans = old.size - suf, []
+    if end - pre < 1 << 16:
+        return None
+    new_data = _video_data(new)
+    for k, (start, n) in enumerate(_video_data(old)):
+        lo, hi = max(start, pre), min(start + n, end)
+        if hi - lo < 1 << 16:
+            continue
+        same = [b for b in new_data[k:k + 1] + new_data if b[1] == n][:3]
+        for at, _n in same:
+            shift = at - start
+            if all(old.read(x, min(CHUNK, hi - x)) == new.read(x + shift, min(CHUNK, hi - x)) for x in range(lo, hi, CHUNK)):
+                spans.append((lo, hi, lo + shift))
                 break
-            out.write(chunk)
+    if not spans:
+        return None
+    parts, patch, at = [], b"", pre
+    for lo, hi, there in sorted(spans) + [(end, end, None)]:
+        if lo > at:
+            parts.append([-1, lo - at])
+            patch += old.read(at, lo - at)
+        if hi > lo:
+            parts.append([there, hi - lo])
+        at = hi
+    return parts, patch
+
+
+def _was(current, keep_start, keep_end, patch, parts=None):
+    """The file as it was, piece by piece: the present file's unchanged start and end around the old bytes."""
+    size = Path(current).stat().st_size
+    with open(current, "rb") as src:
+        def there(at, n):
+            src.seek(at)
+            while n:
+                chunk = src.read(min(CHUNK, n))
+                if not chunk:
+                    return
+                yield chunk
+                n -= len(chunk)
+        yield from there(0, keep_start)
+        at = 0
+        for place, n in json.loads(parts) if parts else [[-1, len(patch)]]:
+            if place < 0:
+                yield patch[at:at + n]
+                at += n
+            else:
+                yield from there(place, n)
+        yield from there(size - keep_end, keep_end)
+
+
+def _rebuild(current, keep_start, keep_end, patch, parts=None):
+    """The file as it was, written to a temporary file next to it, to be swapped in."""
+    current = Path(current)
+    tmp = current.with_name(current.stem + ".shottag-undo" + current.suffix)
+    with open(tmp, "wb") as out:
+        for piece in _was(current, keep_start, keep_end, patch, parts):
+            out.write(piece)
     return tmp
+
+
+BIG = 1_000_000                 # an entry worth making smaller
+_BIG_ROWS = "FROM entries WHERE parts IS NULL AND status='written' AND length(patch)>=?"
+
+
+def can_shrink(journal):
+    """How many bytes the journal keeps for videos, that the videos themselves still hold."""
+    return journal.db.execute("SELECT SUM(length(patch)) " + _BIG_ROWS, (BIG,)).fetchone()[0] or 0
+
+
+def shrink(journal, least=BIG, progress=None, cancelled=lambda: False):
+    """Large entries of older versions, kept again the small way. Each is checked first: the old file made from the
+    small entry must be the old file to the last bit. No photo or video is written to. Returns (bytes freed, how many
+    stay as they are: changed since, or not there)."""
+    rows = journal.db.execute("SELECT id, batch, target, keep_start, keep_end, before_hash, after_hash, undone " + _BIG_ROWS, (least,)).fetchall()
+    freed, left, roots = 0, 0, set()
+    for k, (eid, batch, target, start, end, before, after, undone) in enumerate(rows):
+        if progress:
+            progress(k, len(rows))
+        if cancelled():
+            left += len(rows) - k
+            break
+        patch = journal.blobs(eid)[1]
+        if undone:                              # put back already: its old bytes serve nothing any more
+            parts, small = [], b""
+        else:
+            got = None
+            try:
+                if hash_or_none(target) == after:
+                    with _File(target, start, end, patch) as old, _File(target) as new:
+                        got = moved_parts(old, new, start, end)
+            except OSError:                     # its drive is not there now
+                pass
+            if not got:
+                left += 1
+                continue
+            parts, small = got
+            h = hashlib.sha256()
+            for piece in _was(target, start, end, small, json.dumps(parts)):
+                h.update(piece)
+            if h.hexdigest() != before:
+                left += 1
+                continue
+        journal.update(eid, patch=small, parts=json.dumps(parts))
+        freed += len(patch) - len(small)
+        roots.add(journal.batch_root(batch))
+    if freed:
+        journal.db.execute("VACUUM")
+    for root in roots - {""}:
+        try:
+            if journal_mod.copy_path(root).is_file():
+                journal.export(root, tidy=True)
+        except Exception as e:                  # a drive that is not there: its copy is made small next time
+            journal.copy_error = str(e)
+    return freed, left
 
 
 def _copy_exact(src, dst):
@@ -422,18 +588,19 @@ def _copy_exact(src, dst):
     os.replace(tmp, dst)
 
 
-GONE = N_("Skipped: the file was deleted or moved meanwhile.")
+GONE = "Skipped: the file was deleted or moved meanwhile."
 
 
-def apply(plans, journal=None, et=None, root="", progress=None, size_of=None, cancelled=lambda: False):
+def apply(plans, journal=None, et=None, root="", progress=None, size_of=None, cancelled=lambda: False, batch=None, run=None):
     """Writes every possible plan. Returns the batch id. Each FilePlan gets .message. One file's trouble
     never stops the others: a file that is no longer there is skipped, and its plan says so (.gone).
-    Stopped by cancelled(), the plans that are left keep no message and their proposals stay accepted."""
+    Stopped by cancelled(), the plans that are left keep no message and their proposals stay accepted.
+    batch: goes on with that one. run: the same for everything one Apply does."""
     journal = journal or journal_mod.Journal()
     own = et is None
     et = et or exif.ExifTool()
     mode = plans[0].mode if plans else SIDECAR
-    batch = journal.new_batch(mode, root)
+    batch = batch or journal.new_batch(mode, root, run)
     try:
         for i, fp in enumerate(plans):
             if progress:
@@ -541,10 +708,14 @@ def _apply_one(fp, journal, et, batch, size_of):
         if sha256(fp.path) != before:
             raise exif.ExifToolError("the file changed while it was being written")
         pre, suf = changed_span(fp.path, new)
-        patch = _read_range(fp.path, pre, fp.path.stat().st_size - suf)
+        parts = None
+        if fp.kind == "video":
+            with _File(fp.path) as old_file, _File(new) as new_file:
+                parts = moved_parts(old_file, new_file, pre, suf)
+        patch = parts[1] if parts else _read_range(fp.path, pre, fp.path.stat().st_size - suf)
         # On disk in the journal before the original is touched
         eid = journal.add(batch, status="writing", after_hash=sha256(new), patch=patch, keep_start=pre,
-                          keep_end=suf, message="", **entry)
+                          keep_end=suf, parts=json.dumps(parts[0]) if parts else None, message="", **entry)
         os.replace(new, fp.path)
     except Exception as e:
         new.unlink(missing_ok=True)
@@ -560,13 +731,19 @@ def _apply_one(fp, journal, et, batch, size_of):
     journal.update(eid, status="written", message=fp.message)
 
 
-def undo(batch, journal=None):
-    """Restores every written file of a batch, newest first. Returns [(path, message)]."""
+def undo(batch, journal=None, progress=lambda: None, cancelled=lambda: False):
+    """Restores every written file of a batch, newest first. Returns [(path, message)]. cancelled() stops between
+    two files; the rest can still be undone."""
     journal = journal or journal_mod.Journal()
-    out = []
-    for e in reversed(journal.entries(batch)):
+    out, stopped = [], False
+    for e in reversed(journal.entries(batch, light=True)):
         if e["status"] != "written" or e["undone"]:
             continue
+        if cancelled():
+            stopped = True
+            break
+        progress()
+        e["before_blob"], e["patch"] = journal.blobs(e["id"])
         target = Path(e["target"])
         if hash_or_none(target) != e["after_hash"]:
             out.append((e["path"], "Not restored: the file changed after ShotTag wrote it."))
@@ -577,7 +754,7 @@ def undo(batch, journal=None):
             else:
                 target.unlink()
         elif e.get("patch") is not None:
-            tmp = _rebuild(target, e["keep_start"], e["keep_end"], e["patch"])
+            tmp = _rebuild(target, e["keep_start"], e["keep_end"], e["patch"], e["parts"])
             if sha256(tmp) != e["before_hash"]:
                 tmp.unlink(missing_ok=True)
                 out.append((e["path"], "Not restored: the restored file does not match the original's hash."))
@@ -594,7 +771,7 @@ def undo(batch, journal=None):
             continue
         journal.mark_undone(e["id"])
         out.append((e["path"], "Restored."))
-    if all(m == "Restored." for _, m in out):
+    if not stopped and all(m == "Restored." for _, m in out):
         journal.mark_batch_undone(batch)
     keep_copy(journal, batch)
     return out

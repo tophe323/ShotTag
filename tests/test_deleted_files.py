@@ -1,12 +1,9 @@
 """Files deleted, moved or locked while ShotTag works: they are skipped, the rest is written, and the
 window never stays stuck. Also: writing can be stopped, and answers paid for are kept."""
-import json
 from pathlib import Path
-import pytest
-from PySide6.QtCore import Qt
 from helpers.media import exiftool_json, make_photo
 from shottag import answers, proposals as P, scan, writer
-from test_photos_page import analyse, photo, seen, window  # noqa: F401
+from test_photos_page import analyse, photo, window  # noqa: F401
 from test_scores import no_network  # noqa: F401
 
 
@@ -92,7 +89,7 @@ def test_writing_can_be_stopped_between_two_files(window, monkeypatch):
     window.write_accepted(confirm=lambda d: True)
     states = [page.state(p) for p in page.shown("all")]
     assert states.count("written") == 1 and states.count("accepted") == 3
-    assert "3" in window.status.text()
+    assert "3 files still staged" in window.status.text()
 
 
 def test_the_mask_covers_the_window_with_a_big_box(window):
@@ -110,13 +107,13 @@ def test_the_mask_covers_the_window_with_a_big_box(window):
 # --- answers paid for are kept
 
 def test_answers_not_written_yet_come_back_when_the_folder_is_read_again(window):
-    analyse(window, words=("plage",), marks=("Wallpaper",))
+    analyse(window, words=("beach",))
     page = window.pages[3]
     before = {p: page.score_of(p) for p in page.shown("all")}
     window.load_folder(window.lib, show_progress=False)
     assert {p: page.score_of(p) for p in page.shown("all")} == before
     path = page.shown("all")[0]
-    assert page.kept(path) == ["plage"] and "Wallpaper" in page.ideas(path) and page.state(path) == "pending"
+    assert page.kept(path) == ["beach"] and "Wallpaper" in page.ideas(path) and page.state(path) == "pending"
     assert analyse(window) == 0                                          # nothing sent twice
 
 
@@ -130,22 +127,6 @@ def test_a_changed_file_does_not_get_an_old_answer(tmp_path):
 
 
 # --- photos already done
-
-def test_photos_already_done_are_skipped_unless_you_want_them(window):
-    analyse(window)
-    sent, asked = [], []
-
-    def again(answer):
-        def choose(text):
-            asked.append(text)
-            return answer
-        return window.analyse_photos(confirm=lambda t: True, transport=lambda *a: sent.append(1) or seen(),
-                                     compare=lambda *a: [1, 2, 3, 4], choose=choose)
-    assert again("skip") == 0 and not sent
-    assert "4 photos" in asked[0] and "US dollars" in asked[0]
-    assert again(None) is None and not sent
-    assert again("again") == 4 and len(sent) == 4
-
 
 def test_the_data_folder_can_still_move_with_answers_in_it(window, tmp_path):
     from shottag import tools

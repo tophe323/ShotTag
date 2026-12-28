@@ -1,5 +1,5 @@
-"""Builds shottag/data/place_names.tsv: how towns of 15,000 people or more are called in the
-interface languages (and a few neighbours), so a suggested album name says "Lisbonne" in French.
+"""Builds shottag/data/place_names.tsv: how towns of 15,000 people or more are called in
+English and five other languages. ShotTag shows the English name ("Lisbon", not "Lisboa").
 
 Source: GeoNames alternateNamesV2.txt and cities1000.txt (CC BY 4.0, geonames.org).
 Run:  python tools/make_place_names.py path/to/alternateNamesV2.txt

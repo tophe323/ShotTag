@@ -1,8 +1,8 @@
 """The parts of the ORB look that Qt does not have: the menu's rows and groups, the Auto / Light / Dark
 switch, keyword chips, the marks, the score. Each paints with theme.c(), so it follows the look."""
 import functools
-from PySide6.QtCore import QByteArray, QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtCore import QTimer, QByteArray, QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton,
                                QSizePolicy, QVBoxLayout, QWidget)
@@ -10,6 +10,8 @@ from .theme import c
 
 # One outline set: 24 x 24, stroke 1.8
 ICONS = {
+    "done": "M5 12.5l4.5 4.5L19 7.5",
+    "video": "M8 5.5l11 6.5-11 6.5z",
     "folder": "M3 6h6l2 2h10v11H3z",
     "photo": "M3 6h18v13H3zM3 16l5-5 4 4 3-3 6 5M15.5 9.5h.01",
     "date": "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5",
@@ -17,6 +19,7 @@ ICONS = {
     "people": "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 3-6 6-6s6 2 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14c2 .8 3 3 3 6",
     "album": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
     "journal": "M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4M12 8v4l3 2",
+    "search": "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 20 20",
     "coffee": "M4 9h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h2a2.5 2.5 0 0 1 0 5h-2M8 3v3M13 3v3",
     "settings": "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
     "Favourite": "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z",
@@ -70,11 +73,11 @@ class NavItem(QPushButton):
         r = self.rect()
         if self.on:
             rounded(p, r, 10, c("nav_on"))
-        elif self.underMouse():
+        elif self.underMouse() and self.isEnabled():
             rounded(p, r, 10, c("nav_hover"))
         if self.hasFocus():
             rounded(p, QRectF(r).adjusted(1, 1, -1, -1), 9, None, QPen(QColor(c("nav_group")), 2))
-        fore = c("on_solid") if self.on else c("nav_text")
+        fore = c("on_solid") if self.on else c("nav_text" if self.isEnabled() else "nav_hint")
         x = 10
         if self.icon_name:
             draw_icon(p, self.icon_name, QRect(x, 6, 20, 20), fore)
@@ -143,10 +146,18 @@ class Segments(QFrame):
             self.group.addButton(b)
             self.buttons[k] = b
             lay.addWidget(b)
-        self.buttons[value].setChecked(True)
+        self.select(value)
 
     def value(self):
-        return next(k for k, b in self.buttons.items() if b.isChecked())
+        """The one chosen, or None when a question is not answered yet."""
+        return next((k for k, b in self.buttons.items() if b.isChecked()), None)
+
+    def select(self, key):
+        """Shows this choice, or none of them, without telling anyone."""
+        self.group.setExclusive(False)
+        for k, b in self.buttons.items():
+            b.setChecked(k == key)
+        self.group.setExclusive(True)
 
     def choose(self, key):
         self.buttons[key].setChecked(True)
@@ -155,6 +166,16 @@ class Segments(QFrame):
     def set_texts(self, texts):
         for b, t in zip(self.buttons.values(), texts):
             b.setText(t)
+            b.ensurePolished()
+            bold = QFont(b.font())                  # the chosen one is bold: its room is kept, so nothing moves or is cut
+            bold.setWeight(QFont.DemiBold)
+            b.setMinimumWidth(QFontMetrics(bold).horizontalAdvance(t) + 30)
+
+    def showEvent(self, ev):
+        """The font of the app is known only now: made before, the room for the bold text was too small."""
+        super().showEvent(ev)
+        if self.texts()[0]:
+            self.set_texts(self.texts())
 
     def texts(self):
         return [b.text() for b in self.buttons.values()]
@@ -181,6 +202,9 @@ class Flow(QWidget):
         self.arrange()
 
     def arrange(self):
+        self.setFixedHeight(self._place())
+
+    def _place(self):
         x = y = high = 0
         for w in self.parts:
             s = w.sizeHint()
@@ -189,12 +213,15 @@ class Flow(QWidget):
                 x, y, high = 0, y + high + self.GAP, 0
             w.setGeometry(x, y, s.width(), s.height())
             x, high = x + s.width() + self.GAP, max(high, s.height())
-        self.setFixedHeight(max(y + high, 1))
+        return max(y + high, 1)
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)
         if ev.size().width() != ev.oldSize().width():
-            self.arrange()
+            self._place()
+            # the height waits for the final width: a page being laid out is narrow for a moment, and the
+            # window would grow for rows that are not needed and never shrink back
+            QTimer.singleShot(0, self, self.arrange)
 
 
 class MarkTile(QPushButton):

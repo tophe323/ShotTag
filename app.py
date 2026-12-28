@@ -43,16 +43,13 @@ def selftest(out):
         from shottag import theme, ui, config
         app = QApplication.instance() or QApplication([])
         theme.apply_theme(app)
-        w = ui.MainWindow()                                          # the window builds: Qt, theme, languages
-        result["window"] = [w.windowTitle(), w.page_titles()]
+        w = ui.MainWindow()                                          # the window builds: Qt, theme, pages
+        result["window"] = [w.windowTitle(), w.stack.count()]
         w.et.close()
         result["version"] = config.VERSION
         m = faces.FaceModel()
         result["face_providers"] = m.det.get_providers()
         result["gpu"] = m.gpu
-        from shottag import tagger
-        t = tagger.Tagger()
-        result["tags"] = [list(t.text_vectors(["a cat"]).shape), t.vision.get_providers()]
         result["written_and_undone"] = write_and_undo()
         result["ok"] = True
     except Exception as e:

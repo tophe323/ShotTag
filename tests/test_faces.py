@@ -150,27 +150,25 @@ def test_interface_name_a_group_then_review_by_person(model, tmp_path, qapp_inst
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
     from shottag.ui import MainWindow
-    from shottag import i18n
     lib = lfw_library(tmp_path, ["Jean_Chretien", "John_Ashcroft"], 8, 10)
     w = MainWindow()
-    w.lang_box.setCurrentIndex(0)
     w._face_model = model
     w.show()
     w.load_folder(lib, show_progress=False)
-    w.go(1)                                  # Next: the dates (reading stays on step 1)
-    page = w.pages[2]
-    page.find_faces()
-    assert page.faces.count() >= 2
-    page.faces.setCurrentRow(0)
-    ids = page.faces.currentItem().data(Qt.UserRole)
+    w.go(w.NAME)
+    page = w.name_page
+    page.find_button.click()
+    assert len(page.rows) >= 2
+    page.select(page.rows[0])
+    ids = [f["id"] for f in page.rows[0]]
     named_path = w.face_index().all()[0][[m["id"] for m in w.face_index().all()[0]].index(ids[0])]["path"]
     person = named_path.split("\\")[-1].rsplit("_", 1)[0]
-    page.name_edit.setFocus()
-    QTest.keyClicks(page.name_edit, "Someone")
-    QTest.keyClick(page.name_edit, Qt.Key_Return)
+    page.who.setFocus()
+    QTest.keyClicks(page.who, "Someone")
+    QTest.keyClick(page.who, Qt.Key_Return)
     assert "Someone" in w.face_index().names()
-    groups = [page.groups.item(i).data(Qt.UserRole) for i in range(page.groups.count())]
-    assert groups == ["Someone"] or not groups     # all faces of the group are named: may leave none to propose
+    assert {p.person for p in w.proposals if p.field == "regions"} == {"Someone"}
+    assert {p.face for p in w.proposals if p.status == "accepted"} <= set(ids)      # staged: the faces you named, no other
     # name one single face of the other person: the rest of that person becomes proposals
     meta, _ = w.face_index().all()
     other = [m for m in meta if not m["name"]]
@@ -178,7 +176,6 @@ def test_interface_name_a_group_then_review_by_person(model, tmp_path, qapp_inst
     w.update_people()
     assert all(p.person in ("Someone", "Other") for p in w.proposals if p.field == "regions")
     w.close()
-    i18n.set_language("en")
 
 
 def test_regions_on_a_rotated_photo_describe_the_stored_pixels(model, tmp_path):

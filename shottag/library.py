@@ -21,7 +21,6 @@ CASES = ("one_day", "same_month", "other_month", "other_year")
 TOKENS = {"{YYYY}": r"(?P<y>\d{4})", "{MM}": r"(?P<m>\d{1,2})", "{DD}": r"(?P<d>\d{1,2})",
           "{YYYY2}": r"(?P<y2>\d{4})", "{MM2}": r"(?P<m2>\d{1,2})", "{DD2}": r"(?P<d2>\d{1,2})"}
 BAD = '<>:"/\\|?*'
-RANGE_WORDS = {"en": "to", "fr": "au", "nl": "tot"}
 
 
 @dataclass(frozen=True)
@@ -43,8 +42,7 @@ class Layout:
             return None
 
 
-def default_layout(language="en"):
-    w = RANGE_WORDS.get(language, "to")
+def default_layout(w="to"):
     return Layout(path="{YYYY}\\{range} - {name}", one_day="{YYYY}-{MM}-{DD}",
                   same_month=f"{{YYYY}}-{{MM}}-{{DD}} {w} {{DD2}}",
                   other_month=f"{{YYYY}}-{{MM}}-{{DD}} {w} {{MM2}}-{{DD2}}",
@@ -210,7 +208,7 @@ class Detected:
     matched: int         # ... that the found layout reads
 
 
-def detect(root, language="en"):
+def detect(root):
     """The layout of an existing pictures root, from its folders' names."""
     root = Path(root)
     years = _year_folders(root) if root.is_dir() else []
@@ -219,7 +217,7 @@ def detect(root, language="en"):
         names = [p.name for p in root.iterdir() if p.is_dir()]
     dated = [n for n in names if re.match(r"^\d{4}-\d{1,2}(-\d{1,2})?(?!\d)", n)]
     if not dated:
-        return Detected(default_layout(language), 0, 0)
+        return Detected(default_layout(), 0, 0)
     words = Counter()
     seps = Counter()
     for n in dated:
@@ -228,7 +226,7 @@ def detect(root, language="en"):
             words[m.group(1)] += 1
         rest = re.sub(r"^\d{4}-\d{1,2}-\d{1,2}(\s*(&|[^\W\d_]+)\s*(\d{4}-)?(\d{1,2}-)?\d{1,2}(?!\d))?", "", n)
         seps["dash" if re.match(r"^\s+[-–]\s+", rest) else "space"] += 1
-    w = words.most_common(1)[0][0] if words else RANGE_WORDS.get(language, "to")
+    w = words.most_common(1)[0][0] if words else "to"
     sep = " - " if seps["dash"] >= seps["space"] else " "
     layout = Layout(path=("{YYYY}\\" if years else "") + "{range}" + sep + "{name}",
                     one_day="{YYYY}-{MM}-{DD}", same_month=f"{{YYYY}}-{{MM}}-{{DD}} {w} {{DD2}}",

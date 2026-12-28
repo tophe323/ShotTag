@@ -16,9 +16,8 @@ from ctypes import wintypes
 from dataclasses import dataclass
 from pathlib import Path
 from . import tools
-from .i18n import N_
 
-MESSAGES = [N_(t) for t in (
+MESSAGES = [t for t in (
     "Restored.",
     "Not restored: the file is no longer where ShotTag put it.",
     "Not restored: another file is now in its old place.",
@@ -89,16 +88,23 @@ def _move_one(src, dst):
     return before
 
 
-def apply(plan, journal, root="", progress=None):
-    """Moves every planned file. Returns the batch id."""
-    batch = journal.new_batch("move", root)
+def apply(plan, journal, root="", progress=None, cancelled=lambda: False, run=None):
+    """Moves every planned file. Returns the batch id. cancelled() stops between two files, never between a
+    photo and its sidecar."""
+    batch = journal.new_batch("move", root, run)
     for k, m in enumerate(plan):
         if progress:
             progress(k, len(plan))
+        if m.src.suffix.lower() != ".xmp" and cancelled():
+            break
         if m.action == "already_there":
             journal.add_move(batch, src=str(m.src), dst=str(m.dst), status="already_there")
             continue
-        st = m.src.stat()
+        try:
+            st = m.src.stat()
+        except OSError as e:                # gone, or its drive is: the others still move
+            journal.add_move(batch, src=str(m.src), dst=str(m.dst), status="failed", message=str(e))
+            continue
         mid = journal.add_move(batch, src=str(m.src), dst=str(m.dst), size=st.st_size, mtime=st.st_mtime_ns,
                                status="moving")
         try:
@@ -111,12 +117,17 @@ def apply(plan, journal, root="", progress=None):
     return batch
 
 
-def undo(batch, journal):
-    """Moves every file of a batch back, newest first. Never over another file."""
-    out = []
+def undo(batch, journal, progress=lambda: None, cancelled=lambda: False):
+    """Moves every file of a batch back, newest first. Never over another file. cancelled() stops between two
+    photos; the rest can still be undone."""
+    out, stopped = [], False
     for r in reversed(journal.moves(batch)):
         if r["status"] != "moved" or r["undone"]:
             continue
+        if r["src"].lower().endswith(".xmp") is False and cancelled():
+            stopped = True
+            break
+        progress()
         src, dst = Path(r["src"]), Path(r["dst"])
         if not dst.is_file() or dst.stat().st_size != r["size"] or (r["sha256"] and tools.sha256(dst) != r["sha256"]):
             out.append((r["src"], "Not restored: the file is no longer where ShotTag put it."))
@@ -135,7 +146,7 @@ def undo(batch, journal):
             dst.parent.rmdir()            # an album folder left empty goes too
         except OSError:
             pass
-    if all(m == "Restored." for _p, m in out):
+    if not stopped and all(m == "Restored." for _p, m in out):
         journal.mark_batch_undone(batch)
     from . import writer
     writer.keep_copy(journal, batch)
@@ -179,7 +190,7 @@ def _recycle(paths):
     return ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op)) == 0 and not op.fAnyOperationsAborted
 
 
-def delete(files, journal, confirm, root="", progress=None, cancelled=lambda: False, sidecars=False):
+def delete(files, journal, confirm, root="", progress=None, cancelled=lambda: False, sidecars=False, run=None):
     """Sends files to the Recycle Bin after confirm(text) says yes. Returns the batch id, or None
     when you said no. Files on a drive without a Recycle Bin are not deleted.
     With sidecars, the .xmp file beside a deleted photo goes with it."""
@@ -188,7 +199,7 @@ def delete(files, journal, confirm, root="", progress=None, cancelled=lambda: Fa
     text = tools_text_delete(len(files) - len(binless), len(binless))
     if not confirm(text):
         return None
-    batch = journal.new_batch("delete", root)
+    batch = journal.new_batch("delete", root, run)
     for n, f in enumerate(files):
         if progress:
             progress(n, len(files))
@@ -207,11 +218,8 @@ def delete(files, journal, confirm, root="", progress=None, cancelled=lambda: Fa
 
 
 def tools_text_delete(n_bin, n_binless):
-    from .i18n import ntr, tr
-    text = ntr("{n} file will go to the Recycle Bin. You can put it back from there.",
-               "{n} files will go to the Recycle Bin. You can put them back from there.", n_bin).format(n=n_bin)
+    text = f"{n_bin} file{'s' * (n_bin != 1)} will go to the Recycle Bin. You can put {'it' if n_bin == 1 else 'them'} back from there."
     if n_binless:
-        text += "\n" + ntr("{n} file is on a drive with no Recycle Bin: ShotTag leaves it where it is.",
-                           "{n} files are on a drive with no Recycle Bin: ShotTag leaves them where they are.",
-                           n_binless).format(n=n_binless)
+        text += "\n" + ("1 file is on a drive with no Recycle Bin: ShotTag leaves it where it is." if n_binless == 1 else
+                        f"{n_binless} files are on a drive with no Recycle Bin: ShotTag leaves them where they are.")
     return text

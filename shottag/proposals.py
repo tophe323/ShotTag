@@ -3,22 +3,21 @@ Nothing here writes to a file."""
 import datetime as dt
 from dataclasses import dataclass, field
 from . import config, filedate, folderdate
-from .i18n import N_
 from .scan import parse_date
 
 # Fields a proposal can change
 DATE, GPS, PEOPLE, FAVOURITE, REGIONS = "date", "gps", "people", "favourite", "regions"
 PLACE = "place"            # {city, state, country, cc}: the address, as text
 EVENT = "event"            # the album's name (XMP-iptcExt:Event), written when a file joins an album
-TAGS = "tags"              # ShotTag's own keywords (English keys, written in the interface language)
 WORDS = "words"            # keywords for what is seen, or typed by the user: written exactly as they are
+ABOUT = "about"            # what is on the photo, in a sentence (dc:description): only where the file has none
 KEYWORDS = "keywords"      # never proposed alone: the people's names, added when people are written
 SCORE = "score"            # {score, technique, composition, people, emotion, by, top, top_by} (score.py)
 ROLES = "roles"            # the part a picture plays (shottag:Role): the whole list, in ROLE_NAMES order
 
 # Roles, as written in the file (English), with how they are shown. Cover: one per album.
-ROLE_NAMES = {"Cover": N_("Cover"), "Favourite": N_("Favourite"), "Wallpaper": N_("Wallpaper"),
-              "Print": N_("Print"), "Share": N_("Share"), "Private": N_("Private")}
+ROLE_NAMES = {"Cover": "Cover", "Favourite": "Favourite", "Wallpaper": "Wallpaper",
+              "Print": "Print", "Share": "Share", "Private": "Private"}
 
 
 def check_roles(roles):
@@ -48,29 +47,33 @@ def merged_marks(done, ran):
     return sorted(set(keep) | {mark(r) for r in ran})
 
 
-# Why a date is proposed. Stored in English, translated when shown.
+# Why something is proposed
 WHY = {
-    "missing": N_("The file has no date."),
-    "camera_default": N_("The camera's clock was never set ({old})."),
-    "outside": N_("Day changes from {old_day} to {new_day}, to fit the folder “{folder}”."),
-    "name": N_("No date in the file. Its name gives one."),
-    "name_outside": N_("The file says {old_day}. Its name says {new_day}, which fits the folder “{folder}”."),
-    "folder_place": N_("From the folder name “{text}”: {place}."),
-    "folder_places": N_("From the folder name “{text}”: {place}. Also named: {others}."),
-    "sequence": N_("The video clock is {shift} off from the photos. The file numbers show it: {files}."),
-    "between": N_("Estimated from the file numbers: {files}."),
-    "clock": N_("The camera's clock was wrong. Its files move together, so their order and the time between them stay."),
-    "telemetry": N_("From the camera's own GPS track, copied where other programs read it."),
-    "neighbour": N_("Taken {minutes} min from {file}, which has a position."),
-    "scenery": N_("Recognised from the scenery by {ai}: {place}."),
-    "takeout": N_("From Google Takeout ({file})."),
-    "face": N_("Face matches {name} ({score} %)."),
-    "face_named": N_("You named this face {name}."),
-    "address": N_("Looked up offline from the position in the file."),
-    "seen": N_("Seen in the picture, on this computer."),
-    "score": N_("Scored by {by}."),
-    "score_place": N_("Scored by {by}. Place {top} in the album's top, by score."),
-    "score_compared": N_("Scored by {by}. Place {top} in the album's top: {top_by} compared the best photos side by side."),
+    "missing": "The file has no date.",
+    "camera_default": "The camera's clock was never set ({old}).",
+    "outside": "Day changes from {old_day} to {new_day}, to fit the folder “{folder}”.",
+    "name": "No date in the file. Its name gives one.",
+    "name_outside": "The file says {old_day}. Its name says {new_day}, which fits the folder “{folder}”.",
+    "folder_place": "From the folder name “{text}”: {place}.",
+    "folder_places": "From the folder name “{text}”: {place}. Also named: {others}.",
+    "sequence": "The video clock is {shift} off from the photos. The file numbers show it: {files}.",
+    "between": "Estimated from the file numbers: {files}.",
+    "clock": "The camera's clock was wrong. Its files move together, so their order and the time between them stay.",
+    "telemetry": "From the camera's own GPS track, copied where other programs read it.",
+    "neighbour": "Taken {minutes} min from {file}, which has a position.",
+    "scenery": "Recognised from the scenery by {ai}: {place}.",
+    "takeout": "From Google Takeout ({file}).",
+    "face": "Face matches {name} ({score} %).",
+    "face_named": "You named this face {name}.",
+    "face_other": "The photo says {was}. You named this face {name}.",
+    "typed": "You typed this date.",
+    "date_seen": "{ai} read “{text}” on the photo.",
+    "address": "Looked up offline from the position in the file.",
+    "seen": "Seen in the picture, on this computer.",
+    "about": "Described by {by}.",
+    "score": "Scored by {by}.",
+    "score_place": "Scored by {by}. Place {top} in the album's top, by score.",
+    "score_compared": "Scored by {by}. Place {top} in the album's top: {top_by} compared the best photos side by side.",
 }
 
 
@@ -88,6 +91,7 @@ class Proposal:
     result: str = ""              # what happened when written
     result_args: dict = field(default_factory=dict)
     id: int = 0
+    face: int = 0                 # the face in faces.sqlite, for a face proposal
 
 
 def proposed_date(fd, current):
@@ -154,11 +158,18 @@ def propose_dates(items):
             why = {"missing": "name", "outside": "name_outside"}.get(why, why)
         else:
             new = proposed_date(fd, cur if why == "outside" else None)
+        by_name = named is not None and new == named[0].strftime("%Y:%m:%d %H:%M:%S")
         day = lambda d: (d or "")[:10].replace(":", "-")
         out.append(Proposal(str(it.path), DATE, new, it.date, why,
                             dict(old=it.date or "", folder=where, text=fd.text if fd else "",
-                                 old_day=day(it.date), new_day=day(new)), group=it.folder))
+                                 old_day=day(it.date), new_day=day(new), by_name=by_name), group=it.folder))
     return out
+
+
+def count_details(proposals):
+    """How many changes you would say these are: a favourite is one, though it is written as a mark and as stars."""
+    roles = {p.path for p in proposals if p.field == ROLES}
+    return sum(p.field != FAVOURITE or p.path not in roles for p in proposals)
 
 
 def number(proposals):

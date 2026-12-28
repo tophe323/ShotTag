@@ -180,28 +180,13 @@ def test_a_lone_last_picture_without_its_own_position_is_asked_about(root):
     assert [(e.item.path, e.reason) for e in trip.edge] == [(late.path, "set_apart")]
 
 
-def test_the_suggested_name_is_the_city_not_its_district(root):
+@pytest.mark.parametrize("where, name", [((38.712, -9.13), "Lisbon"), ((51.209, 3.224), "Bruges")])
+def test_the_suggested_name_is_the_city_in_english_not_its_district(root, where, name):
     """GeoNames lists districts as towns: a trip in a capital is named after the capital."""
     home_days = everyday(dt.date(2024, 9, 1), 40, random.Random(11))
-    lisbon = [item(dt.datetime(2024, 11, 5, 10) + dt.timedelta(hours=1.2 * i), (38.712 + 0.004 * (i % 5), -9.13 - 0.01 * (i % 3)))
-              for i in range(20)]
-    [trip] = sorting.plan(sorted(home_days + lisbon, key=lambda i: i.date), LAYOUT, root).events
-    assert trip.name == "Lisbon"
-
-
-@pytest.mark.parametrize("code, expected", [("en", "Lisbon"), ("fr", "Lisbonne"), ("nl", "Lissabon")])
-def test_the_suggested_name_is_in_the_interface_language(root, code, expected):
-    from shottag import i18n
-    home_days = everyday(dt.date(2024, 9, 1), 40, random.Random(11))
-    lisbon = [item(dt.datetime(2024, 11, 5, 10) + dt.timedelta(hours=1.2 * i), (38.712 + 0.004 * (i % 5), -9.13 - 0.01 * (i % 3)))
-              for i in range(20)]
-    i18n.set_language(code)
-    try:
-        [trip] = sorting.plan(sorted(home_days + lisbon, key=lambda i: i.date), LAYOUT, root).events
-    finally:
-        i18n.set_language("en")
-    assert trip.name == expected
-    assert trip.folder.name.endswith(" - " + expected)
+    away = [item(dt.datetime(2024, 11, 5, 10) + dt.timedelta(hours=1.2 * i), (where[0] + 0.004 * (i % 5), where[1] - 0.01 * (i % 3))) for i in range(20)]
+    [trip] = sorting.plan(sorted(home_days + away, key=lambda i: i.date), LAYOUT, root).events
+    assert trip.name == name and trip.folder.name.endswith(" - " + name)
 
 
 def test_the_same_people_are_a_reason_to_ask(root):

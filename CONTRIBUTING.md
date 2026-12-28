@@ -27,7 +27,7 @@ or videos into `tests/real_samples/`.
 check.bat
 ```
 
-It takes about 4 minutes and passes only if every test passes. A skipped test counts as a failure.
+It takes about 25 minutes and passes only if every test passes. A skipped test counts as a failure.
 Each run is added to `docs/check_history.md`.
 
 ## Rules for changes
@@ -38,7 +38,9 @@ Each run is added to `docs/check_history.md`.
   value in a new file before it replaces the original, keeps the old metadata bytes for undo
   (no copy of the file), and the picture data must stay byte for byte the same.
 - **Nothing is written without confirmation, nothing is sent before the cost is shown.**
-- **Faces never leave the computer.**
+- **Face recognition stays on the computer.** Fingerprints and names are never sent. Cloud AI does see the photos as they are,
+  and the screen must say so.
+- **Only `Delete` reaches the Recycle Bin**, and only as a change that waits for Apply. Every key is in `shortcuts.py`.
 - **Fix a bug with a test.** Add a test that fails first, then make it pass.
 - **Keep tests independent.** `tests/helpers/` must not import the app, so an app bug can't vouch for itself.
 - **Never commit a photo or a video.** Personal files stay out of the repository. Tests make their own.

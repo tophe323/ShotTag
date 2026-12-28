@@ -1,12 +1,20 @@
 """Positions: towns from folder names (offline), neighbours in time, and the AI question,
-which opens no connection before the cost was shown and accepted, and never sends a face."""
-import io, math, socket
+which opens no connection before the cost was shown and accepted."""
+import math, socket
 import pytest
-from PIL import Image
-from helpers import lfw
+from PySide6.QtWidgets import QLabel
 from helpers.media import make_photo, exiftool_json, exiv2_values
-from shottag import folderdate, geocode, places, proposals as P, scan, writer, journal, ai, keys
+from shottag import folderdate, geocode, places, scan, writer, journal, ai, keys, look
 from shottag.exif import ExifTool
+
+
+def wait_for(true, ms=5000):
+    from PySide6.QtTest import QTest
+    for _ in range(ms // 10):
+        if true():
+            return
+        QTest.qWait(10)
+    pytest.fail("waited too long")
 
 
 def km(a, b):
@@ -99,84 +107,10 @@ def test_gps_proposals_neighbour_then_folder(tmp_path, gz):
 
 # --- AI
 
-def test_cost_estimate_matches_the_published_prices():
-    items = [scan.Item(f"p{i}.jpg", (), "photo", width=4000, height=3000) for i in range(100)]
-    e = ai.estimate(items, "gemini", "gemini-3.5-flash-lite")
-    want = (100 * (560 + 250) * 0.30 + 100 * 400 * 2.50) / 1e6 * 1.3
-    assert abs(e.usd - want) < 1e-9
-    e = ai.estimate(items, "claude", "claude-haiku-5-5")
-    tokens = math.ceil(768 / 28) * math.ceil(576 / 28)          # 4000x3000 sent as 768x576
-    want = (100 * (tokens + 250) * 0.10 + 100 * 400 * 0.50) / 1e6 * 1.3
-    assert abs(e.usd - want) < 1e-9
-
-
-def test_nothing_is_sent_without_an_approved_estimate(tmp_path):
-    p = make_photo(tmp_path / "a.jpg")
-    it = scan.Item(p, (), "photo", width=64, height=48)
-    calls = []
-    with pytest.raises(ai.NotApproved):
-        ai.ask([it], None, "k", object(), transport=lambda *a: calls.append(a))
-    other = scan.Item(make_photo(tmp_path / "b.jpg"), (), "photo")
-    approval = ai.approve(ai.estimate([it], "gemini", "gemini-3.5-flash-lite"))
-    with pytest.raises(ai.NotApproved):
-        ai.ask([it, other], approval, "k", object(), transport=lambda *a: calls.append(a))
-    assert calls == []
-
-
-@pytest.fixture(scope="module")
-def face_model():
-    from helpers.gpu import NEED_GPU
-    from shottag.faces import FaceModel
-    return FaceModel(require_gpu=NEED_GPU)
-
-
-def test_faces_and_metadata_never_leave(tmp_path, face_model):
-    src = tmp_path / "group.jpg"
-    canvas = Image.new("RGB", (1000, 500), (40, 120, 60))
-    for i, name in enumerate(["Tony_Blair", "Colin_Powell", "Hugo_Chavez", "John_Ashcroft"]):
-        canvas.paste(Image.open(lfw.image(name, 1)), (i * 250, 125))
-    ex = Image.Exif()
-    ex[0x010F] = "SecretCam"
-    canvas.save(src, quality=92, exif=ex.tobytes())
-    from shottag import faces
-    n = len(face_model.detect(faces.load_image(src)))
-    assert n >= 4
-    jpeg, covered = ai.prepare(src, face_model)
-    assert covered >= 4
-    sent = Image.open(io.BytesIO(jpeg))
-    assert max(sent.size) <= 768
-    assert not sent.getexif() and b"SecretCam" not in jpeg and b"Exif" not in jpeg[:200]
-    assert face_model.detect(sent.convert("RGB")) == []
-    with pytest.raises(ai.NotApproved):
-        ai.prepare(src, None)
-
-
-def test_answers_become_proposals(tmp_path, face_model):
-    a = scan.Item(make_photo(tmp_path / "a.jpg"), (), "photo", width=64, height=48)
-    b = scan.Item(make_photo(tmp_path / "b.jpg"), (), "photo", width=64, height=48)
-    answers = {0: dict(place="Alhambra", country="Spain", latitude=37.176, longitude=-3.588, confidence="high"),
-               1: dict(place="", country="", latitude=0, longitude=0, confidence="low")}
-    sent = []
-
-    def fake(key, model, jpeg):
-        sent.append((key, model, len(jpeg)))
-        return answers[len(sent) - 1]
-    approval = ai.approve(ai.estimate([a, b], "claude", "claude-haiku-5-5"))
-    props, errors = ai.ask([a, b], approval, "secret", face_model, transport=fake)
-    assert [p.new for p in props] == [[37.176, -3.588]]
-    assert props[0].why_args["ai"] == "Anthropic Claude" and "Alhambra" in props[0].why_args["place"]
-    assert errors == {str(b.path): "not recognised"}
-    assert [s[:2] for s in sent] == [("secret", "claude-haiku-5-5")] * 2
-    # an approval is used once
-    with pytest.raises(ai.NotApproved):
-        ai.ask([a], approval, "secret", face_model, transport=fake)
-
-
 @pytest.mark.parametrize("provider", ["gemini", "claude"])
-def test_no_network_call_before_the_cost_is_accepted(tmp_path, qapp_instance, monkeypatch, face_model, provider):
-    """With the network blocked: reading, proposing, estimating and showing the cost make no
-    connection attempt. Declining makes none. Accepting makes the attempts, which fail
-    cleanly because the network is blocked."""
+def test_no_network_call_before_the_cost_is_accepted(tmp_path, qapp_instance, monkeypatch, provider):
+    """With the network blocked: reading, proposing, estimating and showing the cost make no connection attempt.
+    Scanning makes the attempts, which fail cleanly because the network is blocked."""
     attempts = []
 
     def refuse(self, *a, **k):
@@ -198,27 +132,17 @@ def test_no_network_call_before_the_cost_is_accepted(tmp_path, qapp_instance, mo
         make_photo(lib / "Divers" / f"p{i}.jpg", seed=i)
     from shottag.ui import MainWindow
     w = MainWindow()
-    w.lang_box.setCurrentIndex(0)
-    w._face_model = face_model
-    w.settings["place_ai"] = provider
-    w.load_folder(lib, show_progress=False)
-    w.go(1)                                  # Next: the dates (reading stays on step 1)
-    seen = {}
-
-    def decline(text):
-        seen["text"], seen["attempts"] = text, len(attempts)
-        return False
-    assert w.ask_ai(confirm=decline) is None
-    assert seen["attempts"] == 0 and attempts == []
-    assert "Send 3 photos" in seen["text"] and "at most" in seen["text"]
-
-    def accept(text):
-        seen["attempts_at_yes"] = len(attempts)
-        return True
-    assert w.ask_ai(confirm=accept) == 0
-    assert seen["attempts_at_yes"] == 0
+    w.settings["score_ai"] = provider
+    w.start_scan(lib, faces=False)
+    page = w.setup_page
+    w.set_up(lib, add_cloud=True)
+    page.organize.choose("no")
+    wait_for(lambda: page.scan_button.isEnabled())
+    said = " ".join(x.text() for x in page.findChildren(QLabel) if x.isVisibleTo(page))
+    assert attempts == [] and "3 photos" in said and "$" in said and "faces" in said
+    r = w.start_scan(lib, approval=ai.approve(look.estimate(scan.list_media(lib), provider, w.scan_model(provider))), key="k", faces=False)
     assert attempts, "after the yes, the question was attempted"
-    assert len(w.last_ai_errors) == 3
+    assert r.looked == 0 and r.trouble and len(w.items) == 3
     w.close()
 
 

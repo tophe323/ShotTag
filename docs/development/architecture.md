@@ -1,72 +1,79 @@
 # Architecture
 
-ShotTag is a Python package, `shottag/`, with a Qt (PySide6) interface on top. Every source of
-information produces proposals; the interface shows them for review; the writer turns the
-accepted ones into ExifTool commands, after a dry run.
+ShotTag is a Python package, `shottag/`, with a Qt (PySide6) interface on top. A scan turns every source of
+information into proposals. The pages show them for a yes or a no. Apply, after a preview, moves files, writes details
+through ExifTool and fills the Recycle Bin, all in one journal entry.
 
-## Module map
-
-Solid arrows point from the importing module to the imported one. `config`, `tools` and `i18n`
-are left out because most modules use them.
+## From a folder to a change
 
 ```mermaid
 flowchart LR
-    ui["ui"] --> scan["scan"]
-    ui --> proposals["proposals"]
-    ui --> places["places"]
-    ui --> takeout["takeout"]
-    ui --> people["people"]
-    ui --> ai["ai"]
-    ui --> writer["writer"]
-    ui --> journal["journal"]
-    ui --> settings["settings"]
-    ui --> keys["keys"]
-    scan --> exif["exif"]
-    proposals --> folderdate["folderdate"]
-    places --> folderdate
-    places --> geocode["geocode"]
-    people --> faces["faces"]
-    ai --> faces
-    ui --> photosui["photosui"]
-    photosui --> score["score"]
-    score --> ai
-    score --> faces
-    score --> tagger["tagger"]
-    writer --> exif
+    folders["folders: two questions"] --> pipeline["pipeline: one scan"]
+    pipeline --> session["session: virtual folders"]
+    pipeline --> proposals["proposals: details"]
+    session --> commit["commit: preview, then apply"]
+    proposals --> commit
+    commit --> moves["moves"]
+    commit --> writer["writer"]
+    moves --> journal["journal"]
     writer --> journal
+    workspace["workspace: answers kept"] <--> session
+    workspace <--> proposals
 ```
 
-## What each module does
+## The window
 
 | Module | Job |
 | --- | --- |
-| `ui.py` | The window: a dark menu (folder, photos, dates, places, people, albums, journal, settings), the start page, the review tables, Settings, and the dry run dialog. |
-| `theme.py` | The only place for a colour. The ORB look, light and dark: palettes, stylesheet, `apply_theme`, status pills, table setup. |
-| `widgets.py` | Small parts drawn by ShotTag: outline icons, menu entries, segments, mark tiles, score bars, and `Busy`, the mask with the progress box. |
-| `scan.py` | Walks a folder and its subfolders, photos first, and reads date, position, rating, people and face regions in batches of 50 files. A batch ExifTool stops on is read again in halves; a file it never reads is left out and reported. A sidecar beside a file counts as part of it. Reads GoPro and DJI GPS tracks of videos that have no position in their tags. |
+| `ui.py` | The window: opens a folder, runs the scan, holds the proposals, previews and applies, undoes. |
+| `shell.py` | The frame: the menu, the strip with the folder and its progress, the tabs of a page, the close question, what was read. |
+| `folders.py` | Folders and the setup screen: albums, Cloud AI, count and cost. |
+| `photosui.py` | The Photos page: virtual folders, the grid, one photo with its details and marks. |
+| `review.py` | One pattern for suggestions answered one by one. Dates and places use it as it is. |
+| `peopleui.py` | Name new faces, Confirm matches, Known faces. |
+| `searchui.py`, `journalui.py`, `settingsui.py` | Search, Journal, Settings. |
+| `shortcuts.py` | Every key of every page, in one table. |
+| `theme.py` | The only place for a colour: the ORB look, light and dark. |
+| `widgets.py` | Small parts drawn by ShotTag: icons, segments, score bars, and `Busy`, the mask with the progress box. |
+
+## The scan
+
+| Module | Job |
+| --- | --- |
+| `pipeline.py` | One scan, beside the window: read, faces, blurred and repeated photos, Cloud AI, albums. One Stop ends it and everything done is kept. |
+| `scan.py` | Walks a folder, photos first, and reads the metadata in batches of 50 files. A batch ExifTool stops on is read again in halves; a file it never reads is left out and reported. Reads GoPro and DJI GPS tracks. |
 | `exif.py` | One ExifTool process kept open (`-stay_open`). A write that ExifTool only partly did counts as failed. |
-| `folderdate.py` | Dates and place text out of folder names, in French, English, Dutch, Spanish, German and Italian. |
-| `proposals.py` | The `Proposal` record and the date proposals. Reasons are stored in English and translated when shown. |
-| `geocode.py` | Town names to positions, offline, from GeoNames. A village needs its country in the path or in the library. |
-| `places.py` | Position proposals: camera GPS track, a neighbour photo within the hour, the town in the folder name. |
-| `errors.py` | The error log in `%LOCALAPPDATA%\ShotTag\logs`: what was read and written, errors nobody caught (also shown), native crashes, and where the program was when the window stopped answering for a minute. |
-| `faces.py` | Face detection (SCRFD) and fingerprints (ArcFace) with ONNX Runtime on the GPU. Region conversion between upright and stored pixels. |
-| `people.py` | The face index (`faces.sqlite`), groups of unnamed faces, the faces you ignored, and proposals for named people. Your answers follow a face when its photo is read again. |
-| `ai.py` | The scenery question to Gemini or Claude: prices, cost estimate, the approval it needs, the image that is sent (faces covered, no metadata). |
-| `score.py` | Photo scores: the question, the score's arithmetic, which folder is an album, the cost of both steps, the calls to Claude and Gemini, the comparison that sets the top, and the engine on this computer. |
-| `sequence.py` | Dates in a GoPro folder: the file numbers place each video between the photos, so a clock that is hours off, a missing date or a wrong year is found and corrected as a whole. |
-| `answers.py` | The AI's answers not written yet (`answers.sqlite`, by path, size and time), so an answer paid for survives a close and is not asked for twice. |
-| `photosui.py` | The Photos page and its sections (`SECTIONS`), deleting, the grid, the photo chosen with its keywords, score and marks, the question before anything is sent, and the analysis run. |
-| `takeout.py` | Finds each file's Google Takeout JSON despite Takeout's name quirks and turns it into proposals. |
-| `writer.py` | Dry run (`plan`), write with read-back and journal (`apply`), and `undo`. |
-| `journal.py` | SQLite journal: each file's old values, hashes before and after, the sidecar's old bytes, or for an in-file write only the byte range that changed (no copy of the file). After each batch, the folder's batches are copied to `.shottag/journal.sqlite` beside the photos. |
-| `keys.py` | API keys in Windows Credential Manager. |
-| `settings.py` | The user's choices in `settings.json`. |
+| `filedate.py`, `folderdate.py` | Dates out of file names, dates and place text out of folder names (French, English, Dutch, Spanish, German, Italian). |
+| `sequence.py` | Dates in a GoPro folder, from the file numbers. |
+| `geocode.py`, `places.py` | Towns and positions, offline, and the position proposals. |
+| `takeout.py` | Google Takeout's JSON files. |
+| `faces.py`, `people.py` | Face detection and fingerprints with ONNX Runtime, the face index, groups, names, faces ignored. On this computer only. |
+| `suggest.py` | Screenshots, received pictures, blur, exposure, near-copies: measured on this computer. |
+| `look.py` | The one Cloud AI question: what is asked, what it costs, what comes back, and a name for each album. |
+| `ai.py`, `keys.py` | The providers, their prices, the approval without which nothing is sent, how a question goes out; the keys, in Windows Credential Manager. |
+| `score.py` | The score's arithmetic, and the copy of the photo that is sent. |
+| `sorting.py`, `library.py` | Albums from time and place; where they go and how their folders are named. |
+
+## What is decided, and what is written
+
+| Module | Job |
+| --- | --- |
+| `proposals.py` | The `Proposal` record, the reasons, the date proposals. |
+| `session.py` | The virtual folders of the open folder: where each file would go if you applied now. |
+| `workspace.py` | Answers and choices not applied yet, and what was read of each file, per folder. |
+| `answers.py` | Cloud AI's answers, by path, size and time, so that one paid for is not asked for twice. |
+| `commit.py` | One Apply: moves, details, Recycle Bin, and one undo for the first two. |
+| `moves.py` | Moves with a hash check, never over another file; the Recycle Bin. |
+| `writer.py` | Dry run, write with read-back and picture check, undo byte for byte. |
+| `journal.py` | Each file's old values, or only the byte range that changed. A copy goes beside the photos, in `.shottag`. |
+| `index.py` | The search index. |
+| `errors.py` | The error log in `%LOCALAPPDATA%\ShotTag\logs`. |
 
 ## Runtime data
 
-`%LOCALAPPDATA%\ShotTag` holds `settings.json`, `journal.sqlite` and `faces.sqlite`. No copies of photos.
-The face fingerprints stay there and are never sent anywhere.
+The data folder, `%LOCALAPPDATA%\ShotTag` unless you chose another, holds `settings.json`, `journal.sqlite`, `faces.sqlite`,
+`workspace.sqlite`, `answers.sqlite` and `index.sqlite`. No copies of photos. The face fingerprints stay there and are never
+sent anywhere. The files of 0.6.2 are read as they are, and what 0.7 does not use in them is left in place.
 
 ## Where values go
 
@@ -74,6 +81,7 @@ The face fingerprints stay there and are never sent anywhere.
 | --- | --- | --- | --- |
 | Date | `EXIF:DateTimeOriginal`, `EXIF:CreateDate` | `QuickTime:CreateDate`, `Keys:CreationDate` | `XMP-exif:DateTimeOriginal`, `XMP-photoshop:DateCreated`, `XMP-xmp:CreateDate` |
 | Position | `EXIF:GPSLatitude/Longitude` and refs | `Keys:GPSCoordinates`, `UserData:GPSCoordinates` | `XMP-exif:GPSLatitude/Longitude` |
+| Description | `XMP-dc:Description`, `IPTC:Caption-Abstract`, `EXIF:ImageDescription` | — | `XMP-dc:Description` |
 | Favourite | `XMP-xmp:Rating` = 5 | same | same |
 | People | `XMP-iptcExt:PersonInImage` | same | same |
 | Face regions | `XMP-mwg-rs:RegionInfo`, relative to the stored pixels | — | same |

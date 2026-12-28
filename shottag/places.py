@@ -2,8 +2,6 @@
 1. a photo taken within the hour in the same folder that has a position;
 2. the town named in the folder ("2022-05 - Malaga & Barcelona"), offline.
 The scenery (AI) is a third source, in ai.py, used only on request and after your yes."""
-import datetime as dt
-from pathlib import Path
 from . import folderdate, geocode, proposals as P
 from .scan import parse_date
 

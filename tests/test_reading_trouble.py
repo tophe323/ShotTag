@@ -1,11 +1,12 @@
 """ExifTool can stop in the middle of a read (seen on a PC with a failing processor: the same photos
 read well twice, then not). The rest is read, nothing stays stuck, and the error log says what happened."""
-import json, logging, os, sys
+import logging, os, sys
 from pathlib import Path
 import pytest
 from helpers.media import make_photo
-from shottag import errors, exif, scan, tools
+from shottag import errors, scan, tools
 from shottag.exif import ExifTool, ExifToolError
+from shottag.shell import ReadDialog
 
 
 def library(tmp_path, n=9):
@@ -77,27 +78,38 @@ def test_no_exiftool_at_all_is_an_error_not_a_library_of_unreadable_photos(tmp_p
 
 @pytest.fixture
 def window(qapp_instance):
-    from shottag import i18n
     from shottag.ui import MainWindow
     w = MainWindow()
-    w.lang_box.setCurrentIndex(0)
     w.show()
     yield w
     w.close()
-    i18n.set_language("en")
 
 
-def test_the_folder_page_says_which_files_could_not_be_read(window, tmp_path, monkeypatch):
+def test_the_strip_says_which_files_could_not_be_read(window, tmp_path, monkeypatch):
     lib, paths = library(tmp_path)
     stops(monkeypatch, lambda ps: any(Path(p).name == "p4.jpg" for p in ps))
     window.load_folder(lib)
-    page = window.read_page
     assert window.busy is None and len(window.items) == 8
-    assert page.unread.isVisible() and page.unread_text.text().startswith("1 file could not be read")
-    assert "p4.jpg" in page.unread_list()
+    assert "Read 8, 1 unreadable" in window.strip.texts()
+    box = window.show_read()
+    assert box.isVisible() and box.head.text() == "8 photos and 0 videos read" and "1 file could not be read" in box.text.text()
+    assert [box.list.item(n).toolTip() for n in range(box.list.count())] == [str(paths[4])] and box.list.item(0).text().endswith(paths[4].name) and not box.rest_button.isVisibleTo(box)
     monkeypatch.undo()
+    box.again_button.click()
+    assert len(window.items) == 9 and "Read 9" in window.strip.texts()
+
+
+def test_a_reading_that_was_stopped_offers_the_rest(window, tmp_path):
+    lib, _ = library(tmp_path)
     window.load_folder(lib)
-    assert len(window.items) == 9 and not page.unread.isVisible()
+    window.scan_stopped = "read"
+    window.go(window.PHOTOS)
+    assert "Read 9, stopped" in window.strip.texts()
+    window.strip.items["read"].click()
+    box = window.findChild(ReadDialog)
+    assert "stopped before the end" in box.text.text()
+    box.rest_button.click()
+    assert not window.scan_stopped and "Read 9" in window.strip.texts()
 
 
 def test_an_error_while_reading_closes_the_box(window, tmp_path, monkeypatch):
@@ -111,22 +123,20 @@ def test_an_error_while_reading_closes_the_box(window, tmp_path, monkeypatch):
     assert window.busy is None and window.items == []
 
 
-@pytest.mark.parametrize("job", ["find_faces", "start_sorting", "read_for_search", "analyse"])
+@pytest.mark.parametrize("job", ["find_faces", "scan"])
 def test_an_error_in_any_long_job_closes_the_box(window, tmp_path, monkeypatch, job):
-    from shottag import score, sortflow
+    from shottag import workspace
     lib, _ = library(tmp_path, 2)
     window.load_folder(lib, show_progress=False)
 
     def broken(*a, **k):
         raise RuntimeError("something nobody thought of")
     monkeypatch.setattr(type(window), "face_model", broken)
-    monkeypatch.setattr(type(window), "tagger", broken)
-    monkeypatch.setattr(sortflow.Flow, "read", broken)
-    window.settings.update(pictures_root=str(tmp_path / "root"), score_ai="local")
-    (tmp_path / "root").mkdir()
+    if job == "scan":
+        monkeypatch.setattr(workspace.Workspace, "keep_items", broken)
+        make_photo(lib / "new.jpg")
     with pytest.raises(RuntimeError):
-        {"find_faces": window.pages[2].find_faces, "start_sorting": lambda: window.start_sorting(lib),
-         "read_for_search": window.read_for_search, "analyse": lambda: window.analyse_photos(confirm=lambda t: True)}[job]()
+        {"find_faces": window.find_faces, "scan": lambda: window.start_scan(lib, faces=False)}[job]()
     assert window.busy is None
 
 
@@ -138,10 +148,9 @@ def test_an_error_after_a_click_is_shown_and_logged(window, tmp_path, monkeypatc
     errors.start()
     try:
         errors.hook()
-        window.search_page.read_button.setEnabled(True)
-        window.search_page.read_button.clicked.disconnect()
-        window.search_page.read_button.clicked.connect(lambda: window.run_search("x"))
-        window.search_page.read_button.click()
+        window.search_page.go_button.clicked.disconnect()
+        window.search_page.go_button.clicked.connect(lambda: window.run_search("x"))
+        window.search_page.go_button.click()
         text = errors.path().read_text(encoding="utf-8")
     finally:
         sys.excepthook = old

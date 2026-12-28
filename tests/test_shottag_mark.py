@@ -75,9 +75,9 @@ def test_the_mark_adds_up_and_a_newer_analysis_replaces_the_older(tmp_path, monk
 
 def test_nothing_is_written_only_for_the_mark(tmp_path):
     f = make_photo(tmp_path / "IMG_3.jpg")
-    write([f], tmp_path, ran={"seen"}, field=P.TAGS, value=["beach"])
+    write([f], tmp_path, ran={"seen"}, field=P.WORDS, value=["beach"])
     before = sha256(f)
-    plans, _b, _j = write([f], tmp_path, ran={"seen", "dates"}, field=P.TAGS, value=["beach"])   # already there
+    plans, _b, _j = write([f], tmp_path, ran={"seen", "dates"}, field=P.WORDS, value=["beach"])   # already there
     assert plans[0].message == "Already in the file. Nothing was written."
     assert sha256(f) == before
 

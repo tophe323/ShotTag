@@ -1,7 +1,6 @@
 """The album's name in each file that joins it: XMP-iptcExt:Event, the IPTC field for "the event
 at which the photo was taken", shown by Lightroom Classic in its IPTC Extension panel. Written like
 every other value: read back by two readers, undone by hash. Invented names."""
-from pathlib import Path
 import pytest
 from helpers.media import make_photo, sha256, exiftool_json, exiv2
 from helpers.videos import make_video

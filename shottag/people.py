@@ -37,6 +37,57 @@ class FaceIndex:
         row = self.db.execute("SELECT stamp FROM done WHERE path=?", (str(path),)).fetchone()
         return not row or row[0] != stamp(path)
 
+    def moved(self, places):
+        """{old path: new path} of photos ShotTag moved: their faces and your answers go with them. Another photo that
+        was at a new path before is not there any more, and neither are its faces."""
+        places = {str(a): str(b) for a, b in places.items() if str(a) != str(b)}
+        self.db.execute("BEGIN")
+        gone = [(p,) for p in places.values() if p not in places]
+        for table in ("not_person", "ignored"):
+            self.db.executemany(f"DELETE FROM {table} WHERE face IN (SELECT id FROM faces WHERE path=?)", gone)
+        for table in ("faces", "done"):
+            self.db.executemany(f"DELETE FROM {table} WHERE path=?", gone)
+            # by way of a name no file has: two photos may change places
+            self.db.executemany(f"UPDATE {table} SET path=? WHERE path=?", [("moving:" + new, old) for old, new in places.items()])
+            self.db.executemany(f"UPDATE {table} SET path=? WHERE path=?", [(new, "moving:" + new) for new in places.values()])
+        self.db.execute("COMMIT")
+
+    def up_to_date(self, paths):
+        """The ones of these photos whose faces are known and which did not change since."""
+        out = []
+        for p in map(str, paths):
+            try:
+                if not self.needs(p):
+                    out.append(p)
+            except OSError:
+                pass
+        return out
+
+    def same_picture(self, paths):
+        """ShotTag just wrote to these photos, or put them back: the picture is the same, so are its faces."""
+        rows = []
+        for p in map(str, paths):
+            try:
+                rows.append((stamp(p), p))
+            except OSError:                     # gone meanwhile
+                pass
+        self.db.execute("BEGIN")
+        for table in ("faces", "done"):
+            self.db.executemany(f"UPDATE {table} SET stamp=? WHERE path=?", rows)
+        self.db.execute("COMMIT")
+
+    def people_on(self):
+        """{path: [names]}: who you said is on each photo."""
+        out = {}
+        for path, name in self.db.execute("SELECT DISTINCT path, name FROM faces WHERE name IS NOT NULL"):
+            out.setdefault(path, []).append(name)
+        return out
+
+    def read_count(self, paths):
+        """How many of these photos were searched for faces."""
+        done = {r[0] for r in self.db.execute("SELECT path FROM done")}
+        return sum(str(p) in done for p in paths)
+
     def index(self, items, model, progress=None, cancelled=lambda: False):
         """Finds and fingerprints the faces of every photo not done yet. Returns faces added."""
         todo = [i for i in items if i.kind == "photo" and self.needs(i.path)]
@@ -146,26 +197,77 @@ class FaceIndex:
         named = [i for i, m in enumerate(meta) if m["name"] == name]
         if not named:
             return out
-        ref = embs[named]
         others = [i for i, m in enumerate(meta) if m["name"] and m["name"] != name]
         no, ignored = self.rejected(), self.ignored()
+        like = (embs @ embs[named].T).max(1)
+        rival = (embs @ embs[others].T).max(1) if others else np.full(len(meta), -1.0)
         for i, m in enumerate(meta):
             if m["name"] == name:
                 out.append(dict(m, named=True, score=1.0))
             elif not m["name"] and m["id"] not in ignored and name not in no.get(m["id"], ()):
-                s = float((ref @ embs[i]).max())
-                if s >= F.MATCH and (not others or s >= float((embs[others] @ embs[i]).max())):
+                s = float(like[i])
+                if s >= F.MATCH and s >= rival[i]:
                     out.append(dict(m, named=False, score=s))
         out.sort(key=lambda f: (not f["named"], -f["score"]))
         return out
 
+    def counts(self):
+        """{name: (photos with a face named so, more photos with a face that looks like them)}: what faces_of lists."""
+        meta, embs = self.all()
+        sure, like = {}, {}
+        for m in meta:
+            if m["name"]:
+                sure.setdefault(m["name"], set()).add(m["path"])
+        named = [i for i, m in enumerate(meta) if m["name"]]
+        rest = [i for i, m in enumerate(meta) if not m["name"]]
+        if named and rest:
+            no, ignored = self.rejected(), self.ignored()
+            sims = embs[rest] @ embs[named].T
+            who = np.array([meta[i]["name"] for i in named])
+            for i, row, best in zip(rest, sims, sims.max(1)):
+                if best < F.MATCH or meta[i]["id"] in ignored:
+                    continue
+                for name in set(who[row >= best]):
+                    if name not in no.get(meta[i]["id"], ()):
+                        like.setdefault(name, set()).add(meta[i]["path"])
+        return {n: (len(s), len(like.get(n, set()) - s)) for n, s in sorted(sure.items())}
+
+    def rename(self, old, new):
+        """Every face of old is new's, who may be known already. A photo that still says old, read again, keeps new."""
+        ids = [r[0] for r in self.db.execute("SELECT id FROM faces WHERE name=?", (old,))]
+        self.db.execute("BEGIN")
+        self.db.execute("INSERT OR IGNORE INTO not_person SELECT face, ? FROM not_person WHERE name=?", (new, old))
+        self.db.execute("DELETE FROM not_person WHERE name=?", (old,))
+        self.db.executemany("UPDATE faces SET name=? WHERE id=?", [(new, i) for i in ids])
+        self.db.executemany("DELETE FROM not_person WHERE face=? AND name=?", [(i, new) for i in ids])
+        self.db.executemany("INSERT OR IGNORE INTO not_person VALUES (?,?)", [(i, old) for i in ids])
+        self.db.execute("COMMIT")
+
+    def answers(self):
+        """Every answer you gave about faces, to take the last one back."""
+        rows = lambda q: self.db.execute(q).fetchall()
+        return (rows("SELECT id, name FROM faces WHERE name IS NOT NULL ORDER BY id"),
+                rows("SELECT face, name FROM not_person ORDER BY face, name"), rows("SELECT face FROM ignored ORDER BY face"))
+
+    def put_back(self, answers):
+        names, no, ignored = answers
+        self.db.execute("BEGIN")
+        self.db.execute("UPDATE faces SET name=NULL WHERE name IS NOT NULL")
+        self.db.executemany("UPDATE faces SET name=? WHERE id=?", [(n, i) for i, n in names])
+        self.db.execute("DELETE FROM not_person")
+        self.db.executemany("INSERT INTO not_person VALUES (?,?)", no)
+        self.db.execute("DELETE FROM ignored")
+        self.db.executemany("INSERT INTO ignored VALUES (?)", ignored)
+        self.db.execute("COMMIT")
+
     def names(self):
         return [r[0] for r in self.db.execute("SELECT DISTINCT name FROM faces WHERE name IS NOT NULL ORDER BY name")]
 
-    def unknown_groups(self, limit=None, ignored=False):
+    def unknown_groups(self, limit=None, ignored=False, paths=None):
         """Unnamed faces grouped by likeness, biggest group first: [[face meta, ...], ...]. Left out:
         faces already proposed as someone (faces_of has them), faces you ignored, and the ones more
-        like them than like anyone named. ignored=True gives only the ignored ones."""
+        like them than like anyone named. ignored=True gives only the ignored ones. paths: only the faces
+        of these photos."""
         meta, embs = self.all()
         idx = [i for i, m in enumerate(meta) if not m["name"]]
         mine = self.ignored()
@@ -181,7 +283,8 @@ class FaceIndex:
         if rows:
             like = (embs[idx] @ embs[rows].T).max(1)
             out |= {i for i, a, b in zip(idx, like, other) if a >= F.MATCH and a > b}
-        idx = [i for i in idx if (i in out if ignored else i not in out and i not in proposed)]
+        idx = [i for i in idx if (i in out if ignored else i not in out and i not in proposed) and
+               (paths is None or meta[i]["path"] in paths)]
         idx.sort(key=lambda i: -meta[i]["score"])
         cents, groups = np.empty((len(idx), embs.shape[1] if len(idx) else 0), "float32"), []
         for i in idx:
@@ -226,7 +329,8 @@ def propose(index, items):
     out = []
     for i, m in enumerate(meta):
         name, score = m["name"], 1.0
-        if m["id"] in ignored:
+        it = by_path.get(m["path"])
+        if not it or m["id"] in ignored:        # a photo of another folder: its names were not read, so nothing may be written there
             continue
         if not name:
             best = {}
@@ -238,13 +342,14 @@ def propose(index, items):
             name, score = max(best.items(), key=lambda kv: kv[1])
             if score < F.MATCH:
                 continue
-        it = by_path.get(m["path"])
-        if it and (name in it.people or any(r.get("name") == name for r in it.regions)):
+        was = _existing_name(it, m) if m["name"] else None      # the photo says someone else for this very face
+        was = was if was != name else None
+        if not was and (name in it.people or any(r.get("name") == name for r in it.regions)):
             continue
-        region = F.to_stored(dict(name=name, x=m["x"], y=m["y"], w=m["w"], h=m["h"]), it.orientation if it else 1)
-        out.append(P.Proposal(m["path"], P.REGIONS, region, None, "face_named" if m["name"] else "face",
-                              dict(name=name, score=int(round(score * 100))), group=str(Path(m["path"]).parent),
-                              person=name))
+        region = F.to_stored(dict(name=name, x=m["x"], y=m["y"], w=m["w"], h=m["h"]), it.orientation)
+        out.append(P.Proposal(m["path"], P.REGIONS, region, None, "face_other" if was else "face_named" if m["name"] else "face",
+                              dict(name=name, score=int(round(score * 100)), **({"was": was} if was else {})),
+                              group=str(Path(m["path"]).parent), person=name, face=m["id"]))
     # one proposal per person per photo: the best face
     keep = {}
     for p in out:
@@ -254,9 +359,9 @@ def propose(index, items):
     return list(keep.values())
 
 
-def crop(path, m, size=96):
-    """A square thumbnail of one face, for naming."""
-    img = F.load_image(path, 800)
+def crop(path, m, size=96, side=800):
+    """A square thumbnail of one face, for naming. side: how big the photo is read."""
+    img = F.load_image(path, side)
     w, h = img.size
     cx, cy, fw, fh = m["x"] * w, m["y"] * h, m["w"] * w, m["h"] * h
     s = max(fw, fh) * 1.3 / 2
