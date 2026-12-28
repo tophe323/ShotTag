@@ -47,11 +47,16 @@ class Result:
 def gather(items):
     """Every offline proposal for a library. Google Takeout's values come first: a date or a
     position Google kept wins over one guessed from a folder name."""
-    from . import places, takeout
+    from . import people, places, takeout
     out = takeout.propose(items)
     have = {(p.path, p.field) for p in out}
     out += [p for p in P.propose_dates(items) if (p.path, p.field) not in have]
-    out += [p for p in places.propose_gps(items) if (p.path, p.field) not in have]
+    index = people.FaceIndex()
+    try:
+        names = index.names()
+    finally:
+        index.close()
+    out += [p for p in places.propose_gps(items, dates=out, people=names) if (p.path, p.field) not in have]
     out += [p for p in places.propose_address(items) if (p.path, p.field) not in have]
     for it in items:                    # recorded in ShotTag's mark when the file is next written
         it.ran |= {"dates", "places"}

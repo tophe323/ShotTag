@@ -21,8 +21,11 @@ the de la le les du des et and en het een van in a au aux sur on with avec met c
 centre center centrum ville city stad old new nouveau nouvelle summer winter ete été hiver zomer printemps
 """.split())
 
+COMPANY = re.compile(r"(?i)\b(?:chez|avec|with|met|bij)\s+(?:(?!\s-\s)[^&,+/;@])+")      # "chez Luna": a person's name follows
+
 COUNTRY_LANGS = ("en", "fr", "nl", "es", "de", "it")
 SMALL_TOWN = 5000
+BIG_TOWN = 100_000
 ADDRESS_KM = 40     # no town within this distance: no address is proposed (open sea, wilderness)
 
 
@@ -134,6 +137,9 @@ class Gazetteer:
         country hints. Returns [Place]."""
         from .folderdate import places_in
         hint = self.country_in(place_text + " " + context)
+        if "@" in place_text:               # "Ski club @ Aosta": the place is what follows
+            place_text = place_text.split("@", 1)[1]
+        place_text = COMPANY.sub(" ", place_text)
         out = []
         for part in places_in(place_text):
             f = fold(part)
@@ -153,7 +159,8 @@ class Gazetteer:
                         if n == 1 and len(chunk[0]) < 4:
                             continue
                         q = self.lookup(" ".join(chunk), hint, min_pop=1000, library=library)
-                        if q:
+                        # "Night walk": one word of several is a town only when it is big or its country is known
+                        if q and (q.population >= BIG_TOWN or q.country in hint or q.country in library):
                             found.append(q)
                     if found:
                         p = max(found, key=lambda q: q.population)

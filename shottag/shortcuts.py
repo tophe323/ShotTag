@@ -17,7 +17,7 @@ PHOTOS = (  # keys, action, where, what it says
     (("M",), "move_menu", "page", "Move to another folder"),
     (("N",), "next_to_check", "page", "Next one to check"),
     (("F2",), "rename_album", "page", "Rename the album"),
-    (("Space",), "large", "grid", "Large preview"),
+    (("Space",), "large", "grid", "Full screen"),
     (("Delete",), "bin", "grid", "Put in the Recycle Bin"),
 )
 
@@ -27,28 +27,28 @@ REVIEW = (  # Dates & places, Confirm matches
     (("Shift+A",), "accept_shown", "page", "Accept everything shown, after a question"),
     (("Shift+R",), "reject_shown", "page", "Reject everything shown, after a question"),
     (("N",), "next_to_check", "page", "Next one to check"),
-    (("Space",), "large", "grid", "Large preview"),
+    (("Space",), "large", "grid", "Full screen"),
     (("Delete",), "no_delete", "page", "Nothing: a message says to use R"),
 )
 NAMES = (  # Name new faces
     (("Return", "Enter"), "type_name", "grid", "Type the name"),
     (("I",), "ignore", "page", "Ignore this person"),
     (("N",), "next_face", "page", "Next person"),
-    (("Space",), "large", "grid", "Large preview"),
+    (("Space",), "large", "grid", "Full screen"),
     (("Delete",), "no_delete", "page", "Nothing: a message says to use R"),
 )
 KNOWN = (  # Known faces
     (("R",), "reject", "page", "Not this person"),
     (("I",), "ignore", "page", "Ignore this face"),
     (("F2",), "rename", "page", "Rename the person"),
-    (("Space",), "large", "grid", "Large preview"),
+    (("Space",), "large", "grid", "Full screen"),
     (("Delete",), "no_delete", "page", "Nothing: a message says to use R"),
 )
 SEARCH = (  # Search: on the photos of the open folder only
     (("F",), "favourite", "page", "Favourite"),
     (("W",), "wallpaper", "page", "Wallpaper"),
     (("C",), "cover", "page", "Cover"),
-    (("Space",), "large", "grid", "Large preview"),
+    (("Space",), "large", "grid", "Full screen"),
     (("Delete",), "bin", "grid", "Put in the Recycle Bin"),
 )
 WINDOW = (

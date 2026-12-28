@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCalendarWidget,
                                QListWidget, QListWidgetItem, QMenu, QMessageBox, QScrollArea, QStyle, QStyledItemDelegate, QToolButton, QVBoxLayout,
                                QWidget)
 from . import proposals as P, shortcuts, theme
-from .photosui import Choice, Elided, Large, button, fill_with, load_pixmap
+from .photosui import FULL, Choice, Elided, Large, button, fill_with, load_pixmap
 from .scan import parse_date
 from .shell import count
 from .theme import c
@@ -123,8 +123,8 @@ class Board(QWidget):
         super().__init__()
         self.win, self.rows, self._on_show = win, [], None
         self.grid = Cells(self)
-        self.picture = ZoomPicture(110)
-        self.picture.setToolTip("Scroll to zoom, drag to move, double-click to see the whole photo. Space: large.")
+        self.picture = ZoomPicture(110, FULL + (self.large,))
+        self.picture.setToolTip("Scroll to zoom, drag to move, double-click to see the whole photo. Space: full screen.")
         self.name = Elided("photoName")
         self.head, self.about = Elided("folderName"), QLabel()
         self.about.setObjectName("hint")
@@ -625,7 +625,7 @@ class DetailsPage(Suggestions):
         left = sum(p.status in OPEN for p in mine)
         if not mine:
             text = ("No date to fix. Every file has a date that fits its folder, or neither its name nor its folder gives one." if self.dates else
-                    "No place to suggest. Every file has one, or nothing nearby in time, in the camera's GPS track or in a folder name gives one.")
+                    "No place to suggest. Every file has one, or neither its album's other photos, the camera's GPS track nor the album's name gives one.")
         elif v == "review" and left:
             text = f"Nothing left to check in this folder. {count(left, some)} left in the others."
         elif v == "review":

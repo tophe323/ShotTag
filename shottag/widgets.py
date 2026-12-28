@@ -22,6 +22,8 @@ ICONS = {
     "search": "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 20 20",
     "coffee": "M4 9h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h2a2.5 2.5 0 0 1 0 5h-2M8 3v3M13 3v3",
     "settings": "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
+    "expand": "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
+    "close": "M6 6l12 12M18 6L6 18",
     "Favourite": "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z",
     "Wallpaper": "M3 5h18v11H3zM9 20h6M12 16v4",
     "Cover": "M5 4h14v16H5zM8 8h8M8 11h5",
@@ -301,17 +303,56 @@ class ScoreView(QWidget):
                 rounded(p, QRectF(bar.x(), bar.y(), max(6, bar.width() * v / 25), 6), 3, c("mark"))
 
 
+class CornerButton(QPushButton):
+    """A round button in the corner of a photo."""
+    SIDE = 32
+
+    def __init__(self, parent, icon, name, fn):
+        super().__init__(parent)
+        self.picture = icon
+        self.setAccessibleName(name)
+        self.setToolTip(name)
+        self.setFixedSize(self.SIDE, self.SIDE)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.TabFocus)
+        self.clicked.connect(lambda _c=False: fn())
+
+    def sizeHint(self):
+        return QSize(self.SIDE, self.SIDE)
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        back = QColor(Qt.black)
+        back.setAlphaF(.8 if self.underMouse() else .55)        # readable on a light and on a dark photo
+        p.setBrush(back)
+        p.setPen(QPen(QColor(c("mark")), 2) if self.hasFocus() else Qt.NoPen)
+        p.drawEllipse(QRectF(self.rect()).adjusted(1, 1, -1, -1))
+        draw_icon(p, self.picture, QRectF(8, 8, 16, 16), QColor(Qt.white).name())
+
+
 class Picture(QWidget):
     """A whole photo on a quiet background, with round corners."""
 
-    def __init__(self, height):
+    def __init__(self, height, corner=None):
+        """corner: (icon, name, what a click does), for a button on the photo."""
         super().__init__()
         self.pixmap, self.text = QPixmap(), ""
         self.setFixedHeight(height)
+        self.corner = CornerButton(self, *corner) if corner else None
+        if corner:
+            self.corner.hide()
 
     def show_picture(self, pixmap, text=""):
         self.pixmap, self.text = pixmap, text
+        if self.corner:
+            self.corner.setVisible(not pixmap.isNull())
         self.update()
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        if self.corner:
+            self.corner.move(self.width() - CornerButton.SIDE - 8, 8)
 
     def paintEvent(self, _ev):
         p = QPainter(self)
@@ -337,8 +378,8 @@ class ZoomPicture(Picture):
     whole again. The sharp picture is loaded at the first zoom only."""
     MOST = 12.0
 
-    def __init__(self, height):
-        super().__init__(height)
+    def __init__(self, height, corner=None):
+        super().__init__(height, corner)
         self.setMaximumHeight(16777215)         # height is the least it gets, not the most
         self.zoom, self.middle, self.sharp, self._drag = 1.0, (.5, .5), None, None
 

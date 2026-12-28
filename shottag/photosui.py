@@ -312,8 +312,11 @@ class Elided(QLabel):
         self._fit()
 
 
+FULL = ("expand", "Full screen (Space)")
+
+
 class Large(QDialog):
-    """One photo over the whole window. Space or Escape closes, the arrows go on to the next."""
+    """One photo over the whole screen. Space, Escape or the cross closes, the arrows go on to the next."""
 
     def __init__(self, page):
         super().__init__(page.window())
@@ -323,13 +326,19 @@ class Large(QDialog):
         self.setAttribute(Qt.WA_DeleteOnClose)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(12, 12, 12, 12)
-        self.picture = ZoomPicture(200)
-        self.hint = QLabel("Scroll to zoom, drag to move. Arrows: next photo. Space: close.")
+        self.picture = ZoomPicture(200, ("close", "Close (Esc)", self.close))
+        self.picture.corner.setFocusPolicy(Qt.NoFocus)          # else it takes the arrows
+        self.picture.corner.setAutoDefault(False)
+        self.hint = QLabel("Scroll to zoom, drag to move. Arrows: next photo. Space or Esc: close.")
         self.hint.setObjectName("hint")
         lay.addWidget(self.picture, 1)
         lay.addWidget(self.hint)
-        self.setGeometry(page.window().geometry())
+        self.setGeometry(page.window().geometry())      # the screen the app is on
         self.show_it()
+
+    def open(self):
+        self.setWindowModality(Qt.WindowModal)
+        self.showFullScreen()
 
     def show_it(self):
         page, one = self.page, self.page.current()
@@ -450,7 +459,7 @@ class PhotosPage(QWidget):
         outer = QVBoxLayout(self.panel)
         outer.setContentsMargins(12, 12, 12, 12)
         outer.setSpacing(8)
-        self.picture = Picture(150)
+        self.picture = Picture(150, FULL + (self.large,))
         outer.addWidget(self.picture)
         self.name, self.facts = Elided("photoName"), QLabel()
         self.facts.setObjectName("hint")

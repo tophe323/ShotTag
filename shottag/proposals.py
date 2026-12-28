@@ -58,9 +58,14 @@ WHY = {
     "folder_places": "From the folder name “{text}”: {place}. Also named: {others}.",
     "sequence": "The video clock is {shift} off from the photos. The file numbers show it: {files}.",
     "between": "Estimated from the file numbers: {files}.",
+    "spread": "Estimated: no time in the file. The files keep the order of their names, spread over the hours of the album's other photos ({first} to {last}).",
     "clock": "The camera's clock was wrong. Its files move together, so their order and the time between them stay.",
     "telemetry": "From the camera's own GPS track, copied where other programs read it.",
     "neighbour": "Taken {minutes} min from {file}, which has a position.",
+    "album_near": "Taken {minutes} min from {file} (“{where}”), in the same album.",
+    "album_between": "Taken between {files}, which are close together, in the same album.",
+    "album_day": "{n} of the {total} photos with a position of that day, in the same album, were taken around here.",
+    "album_most": "{n} of the {total} photos with a position in the same album were taken around here.",
     "scenery": "Recognised from the scenery by {ai}: {place}.",
     "takeout": "From Google Takeout ({file}).",
     "face": "Face matches {name} ({score} %).",
@@ -132,14 +137,18 @@ def _near(fd, day, reach):
 def propose_dates(items):
     """From the date in the file's own name, then from its folders. The folder decides when they
     are far apart: the name of a scanned print says when it was scanned."""
-    from . import sequence
+    from . import album, sequence
     out, numbered = [], sequence.dates(items)
+    dated, timeless = [], {}            # files with a good date; {path: (its proposal, first day, last day, one event)}
     for it in items:
         if str(it.path) in numbered:        # a GoPro's files date each other
             found = numbered[str(it.path)]
             if found:
                 out.append(Proposal(str(it.path), DATE, found[0].strftime("%Y:%m:%d %H:%M:%S"), it.date, found[1],
                                     found[2], group=it.folder))
+            t = found[0] if found else parse_date(it.date)
+            if t and (not found or found[1] != "clock"):        # moved to the folder's date: its hours are not known
+                dated.append((t, it))
             continue
         fd, _place, where = folderdate.for_path(it.above + it.rel_dirs)
         named = filedate.parse(it.path.name)
@@ -149,6 +158,8 @@ def propose_dates(items):
         else:
             why = "missing" if named and not cur else None
         if not why:
+            if cur and cur.strftime("%Y:%m:%d") not in config.CAMERA_DEFAULT_DATES:
+                dated.append((cur, it))
             continue
         if why == "outside" and named and abs(named[0].date() - cur.date()) <= dt.timedelta(days=1) \
                 and _near(fd, cur.date(), NAME_REACH):
@@ -163,6 +174,16 @@ def propose_dates(items):
         out.append(Proposal(str(it.path), DATE, new, it.date, why,
                             dict(old=it.date or "", folder=where, text=fd.text if fd else "",
                                  old_day=day(it.date), new_day=day(new), by_name=by_name), group=it.folder))
+        if by_name and named[1]:
+            dated.append((named[0], it))
+        elif why not in ("outside", "name_outside"):
+            days = (named[0].date(),) * 2 if by_name else (fd.start, fd.end)
+            timeless[str(it.path)] = it, out[-1], *days, by_name or fd.precision not in album.VAGUE
+    for path, (t, why, args) in album.times([(it, *rest) for it, _p, *rest in timeless.values()], dated).items():
+        p = timeless[path][1]
+        p.new = t.strftime("%Y:%m:%d %H:%M:%S")
+        if why:
+            p.why, p.why_args = why, dict(p.why_args, **args)
     return out
 
 

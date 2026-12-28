@@ -205,7 +205,7 @@ class NamePage(FaceBoard):
         win.face_pictures.ready.connect(self.all.viewport().update)
         note = QLabel("Names stay on this PC until you apply them to your photos.")
         note.setObjectName("hint")
-        middle = self.column(self.about, self.grid, self.empty, self.beside(self.find_button, None), self.beside(self.ignored_button, None))
+        middle = self.column(self.beside(self.ignored_button, None), self.about, self.grid, self.empty, self.beside(self.find_button, None))
         card = self.panel((note,), ((self.save_button,), (self.known_button,), (self.ignore_button,)), picture=False)
         lay = card.layout()
         for k, x in enumerate((self.title, self.who, self.which, self.all)):
@@ -253,7 +253,7 @@ class NamePage(FaceBoard):
         self.ignored_button.setVisible(bool(ignored))
         self.ignore_button.setText("Stop ignoring" if seen else "Ignore this person")
         self.title.setText("Someone you ignored" if seen else "Who is this?")
-        self.about.setText("Faces you ignored in this folder." if seen else "The people seen most often in this folder come first.")
+        self.about.setText("Faces you ignored in this folder. Choose one and click Stop ignoring to get it back." if seen else "The people seen most often in this folder come first.")
         self.about.setVisible(bool(rows))
         self.who.completer().model().setStringList(self.known_names())
         self.known_button.setEnabled(bool(self.known_names()))
@@ -333,7 +333,7 @@ class NamePage(FaceBoard):
         self.win.remember("the ignored person", faces=True)
         (index.stop_ignoring if seen else index.ignore)(ids)
         self.win.faces_changed()
-        self.say("Back among the new faces." if seen else "Ignored: not suggested any more. Ctrl+Z takes it back.")
+        self.say("Back among the new faces." if seen else "Ignored. To get this person back: Ctrl+Z, or Show ignored faces above the list.")
 
     def answers(self):
         return [self.known_button, self.ignore_button]

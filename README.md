@@ -30,8 +30,11 @@ There is one way through it:
   or a scan dated the day it was scanned gets a proposal. In a GoPro folder, the numbers in the file names say
   where each video belongs between the photos: a video clock that is hours off is corrected by that
   difference, and a camera set to the wrong year moves as a whole, so the order and times stay.
-- **Places**, offline first: from a photo taken within the hour in the same folder, from a GoPro's
-  own GPS track, or from the town in the folder name (GeoNames, no internet needed).
+  When only the day is known, the time is estimated from the file numbers, or from the hours of the album's other
+  photos, keeping the order of the names. The reason shown says it is an estimate.
+- **Places**, offline first: from a GoPro's own GPS track, from the other photos of the same album (a
+  folder split by camera or by friend is one album), or from the town the album is named after (GeoNames, no
+  internet needed). When the album's photos do not agree on one place, nothing is guessed from them.
   With Cloud AI, a place recognised in the picture is suggested for a photo that has none.
 - **People**: faces are found and compared on your computer, on an NVIDIA graphics card when there
   is one. Name a face once, and ShotTag proposes that person everywhere else. A face can join someone

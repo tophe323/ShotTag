@@ -45,6 +45,7 @@ flowchart LR
 | `exif.py` | One ExifTool process kept open (`-stay_open`). A write that ExifTool only partly did counts as failed. |
 | `filedate.py`, `folderdate.py` | Dates out of file names, dates and place text out of folder names (French, English, Dutch, Spanish, German, Italian). |
 | `sequence.py` | Dates in a GoPro folder, from the file numbers. |
+| `album.py` | Which folders make one album, and what its other photos say about a missing place or time. |
 | `geocode.py`, `places.py` | Towns and positions, offline, and the position proposals. |
 | `takeout.py` | Google Takeout's JSON files. |
 | `faces.py`, `people.py` | Face detection and fingerprints with ONNX Runtime, the face index, groups, names, faces ignored. On this computer only. |

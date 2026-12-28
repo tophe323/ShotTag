@@ -42,6 +42,11 @@ class Item:
     ran: set = field(default_factory=set)       # analyses run on it in this session (not read from the file)
     error: str = ""
 
+    def __setattr__(self, name, v):
+        if name in ("gps", "track_gps") and v and abs(v[0]) < .001 and abs(v[1]) < .001:
+            v = None                            # 0,0 is a camera without a signal, not the sea off Africa
+        super().__setattr__(name, v)
+
     @property
     def folder(self):
         return str(self.path.parent)
