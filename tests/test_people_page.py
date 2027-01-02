@@ -383,3 +383,39 @@ def test_the_faces_are_really_drawn(win):
             assert first.size() == grid.gridSize(), i
             im = grid.viewport().grab(first).toImage()
             assert len({im.pixel(x, y) for x in range(0, im.width(), 2) for y in range(0, im.height(), 2)}) > 5, i
+
+
+# --- 0.8: names that are probably wrong, and the limit
+
+def test_names_to_check_lists_the_odd_ones_and_only_you_change_them(win):
+    idx = win.face_index()
+    more = [add(idx, win.lib / "p0.jpg", near(ODILE, .1 * k)) for k in range(6)]
+    idx.name(more, "Odile")
+    cats = [add(idx, win.lib / "p3.jpg", near(PASSER, .1)), add(idx, win.lib / "p4.jpg", near(PASSER, .2))]
+    idx.name(cats, "Odile")
+    k = known(win)
+    assert k.people.folders[0].name == "Names to check" and k.people.folders[0].count == 2 and k.person == "Odile"
+    k.open(k.people.folders[0].key)
+    assert {f["id"] for f in k.rows} == set(cats) and {k.text_of(f) for f in k.rows} == {"Odile"}
+    assert not k.rename_button.isVisible() and k.right_button.isVisible() and k.reject_button.text() == "Not Odile"
+    k.select(next(f for f in k.rows if f["id"] == cats[0]))
+    press(k, "R")
+    assert "Odile" in idx.rejected()[cats[0]] and [f["id"] for f in k.rows] == [cats[1]]
+    k.select(k.rows[0])
+    k.right_button.click()
+    assert idx.odd() == [] and k.person == "Odile" and k.people.folders[0].name == "Odile"
+    assert cats[1] in {f["id"] for f in idx.faces_of("Odile") if f["named"]} and not k.right_button.isVisible()
+    press(k, "Ctrl+Z")
+    assert [f["id"] for f in idx.odd()] == [cats[1]]
+
+
+def test_the_limit_in_settings_counts_at_once(win):
+    win.go(3)
+    idx, matches = win.face_index(), [p for p in win.confirm.rows if p.why == "face"]
+    assert idx.limit == .8 and matches and all(p.why_args["score"] >= 80 for p in matches)
+    chances = {i: v[1] for i, v in idx.match().items()}
+    win.settings_page.open_tab("faces")
+    win.settings_page.sure.choose(95)
+    assert idx.limit == .95 and win.settings["face_chance"] == 95
+    win.go(3)
+    assert {p.face for p in win.confirm.rows if p.why == "face"} == {i for i in win.ids["again"] if chances[i] >= .95}

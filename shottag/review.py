@@ -4,59 +4,24 @@ right. Here Dates & places; the People pages (peopleui.py) stand on the same par
 An answer is kept in the proposals until Apply changes. Nothing here writes to a photo."""
 import datetime as dt
 from pathlib import Path
-from PySide6.QtCore import QLocale, QObject, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap, QTextCharFormat
+from PySide6.QtCore import QLocale, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QTextCharFormat
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCalendarWidget, QDateTimeEdit, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
                                QListWidget, QListWidgetItem, QMenu, QMessageBox, QScrollArea, QStyle, QStyledItemDelegate, QToolButton, QVBoxLayout,
                                QWidget)
 from . import proposals as P, shortcuts, theme
-from .photosui import FULL, Choice, Elided, Large, button, fill_with, load_pixmap
+from .photosui import FULL, Choice, Elided, Large, button, draw_file, film_on, side_height
+from .previews import Loader, load_pixmap, read_image
 from .scan import parse_date
 from .shell import count
 from .theme import c
 from .ui import result_text, why_text
-from .widgets import ZoomPicture, draw_icon, font, rounded
+from .widgets import Grip, ZoomPicture, font, rounded
 
 SHOW = (("review", "To check"), ("accepted", "Accepted"), ("rejected", "Rejected"), ("all", "All"))
 STATE = {"pending": "To check", "accepted": "Accepted", "rejected": "Rejected", "written": "Written", "failed": "Not written"}
 OPEN = ("pending", "failed")
 ROW = 84
-
-
-class Loader(QObject):
-    """Pictures for a list, read one at a time while the page keeps answering. The last ones asked for come first."""
-    ready = Signal()
-
-    def __init__(self, load, most):
-        super().__init__()
-        self.load, self.most, self.kept, self.wanted = load, most, {}, []
-        self.timer = QTimer(self)
-        self.timer.setInterval(0)
-        self.timer.timeout.connect(self._one)
-
-    def get(self, key):
-        """The picture, or None while it loads."""
-        if key not in self.kept:
-            if key not in self.wanted:
-                self.wanted.append(key)
-                del self.wanted[:-200]                  # scrolled past: asked again when it is back on screen
-            if not self.timer.isActive():
-                self.timer.start()
-            return None
-        return self.kept[key]
-
-    def _one(self):
-        if not self.wanted:
-            self.timer.stop()
-            return
-        key = self.wanted.pop()
-        while len(self.kept) >= self.most:
-            self.kept.pop(next(iter(self.kept)))
-        try:
-            self.kept[key] = self.load(key)
-        except Exception:                               # a file that is gone or damaged: an empty place
-            self.kept[key] = QPixmap()
-        self.ready.emit()
 
 
 class CellDelegate(QStyledItemDelegate):
@@ -165,7 +130,9 @@ class Board(QWidget):
         """The card on the right: the photo, what is said of it, the buttons at the bottom."""
         self.card = QFrame()
         self.card.setObjectName("card")
-        self.card.setFixedWidth(280)
+        self.grip = Grip(self.card, self, self.win.settings, self._side_changed)
+        self.has_picture = picture
+        self.win.films.beat.connect(self._beat)
         lay = QVBoxLayout(self.card)
         lay.setContentsMargins(12, 12, 12, 12)
         lay.setSpacing(8)
@@ -206,7 +173,27 @@ class Board(QWidget):
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)
-        self.picture.setFixedHeight(min(max(self.height() - 400, 150), 230))
+        self.grip.fit()
+        self._side()
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        self.grip.fit()                                 # made wider on another page
+        self._side()
+
+    def _side(self):
+        self.picture.setFixedHeight(side_height(self.height(), self.card.width(), 150, 400))
+
+    def _side_changed(self):
+        self.win.save_settings()
+
+    def _beat(self):
+        """The videos on screen go on to their next picture."""
+        if self.isVisible():
+            self.grid.viewport().update()
+            row = self._on_show
+            if self.has_picture and row is not None and self.is_video(self.path_of(row)):
+                film_on(self, self.picture, self.path_of(row))
 
     # --- the rows
     def fill(self, rows, keep=None, at=0):
@@ -281,9 +268,9 @@ class Board(QWidget):
             self._on_show, path = row, self.path_of(row)
             self.name.say(Path(path).name, path)
             if self.is_video(path):
-                self.picture.show_picture(QPixmap(), "Video: no preview")
+                film_on(self, self.picture, path)
             else:
-                self.picture.show_picture(self.picture_at(960), "This photo cannot be shown.", lambda: self.picture_at(6000))
+                self.picture.show_picture(self.picture_at(1200), "This photo cannot be shown.", lambda: self.picture_at(6000))
         self.show_facts(row)
 
     def show_facts(self, row):
@@ -297,7 +284,7 @@ class Board(QWidget):
         return bool(it) and it.kind != "photo"
 
     def large(self):
-        if self.current() is not None and not self.is_video(self.path_of(self.current())):
+        if self.current() is not None:
             Large(self).open()
 
     # --- questions, one method each so that they are asked in one way
@@ -512,7 +499,7 @@ class DetailsPage(Suggestions):
         super().__init__(win, fields)
         self.dates = P.DATE in fields
         self.ONE = "date" if self.dates else "place"
-        self.thumbs = Loader(lambda path: load_pixmap(path, 220), 600)
+        self.thumbs = Loader(lambda path: read_image(path, 220), 600)
         self.thumbs.ready.connect(self.grid.viewport().update)
         self._towns = {}
         self.folder_box = Choice((("", "All folders"),))
@@ -574,10 +561,7 @@ class DetailsPage(Suggestions):
         shape.addRoundedRect(area, 8, 8)
         p.setClipPath(shape)
         p.fillRect(area, QColor(c("track")))
-        if self.is_video(prop.path):
-            draw_icon(p, "video", QRectF(area.center().x() - 14, area.center().y() - 14, 28, 28), c("hint"))
-        else:
-            fill_with(p, area, self.thumbs.get(prop.path))
+        draw_file(p, area, self.is_video(prop.path), self.win.films, prop.path, self.thumbs.get)
         p.restore()
         text = QRectF(area.right() + 12, r.y() + 7, r.right() - area.right() - 22, r.height() - 14)
         end = text.right() if prop.status == "pending" else self.pill(p, prop.status, text.right(), text.y()) - 8

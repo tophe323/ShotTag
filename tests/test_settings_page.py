@@ -1,4 +1,4 @@
-"""0.7, Settings in three tabs with choices in plain words, kept as soon as they are made; and the Apply preview by kind."""
+"""Settings in four tabs with choices in plain words, kept as soon as they are made; and the Apply preview by kind."""
 import pytest
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QFontDatabase
@@ -30,8 +30,8 @@ def shown(page):
     return " ".join(x.text() for x in page.findChildren(QLabel) + page.findChildren(QPushButton) if x.isVisibleTo(page.win))
 
 
-def test_three_tabs_and_each_shows_only_its_own(page):
-    assert page.tabs.texts() == ["General", "Cloud AI", "Advanced"]
+def test_four_tabs_and_each_shows_only_its_own(page):
+    assert page.tabs.texts() == ["General", "Faces", "Cloud AI", "Advanced"]
     assert "My photo library" in shown(page) and ".xmp" not in shown(page) and "{YYYY}" not in shown(page)
     page.tabs.choose("cloud")
     assert "My photo library" not in shown(page) and "key" in shown(page).lower()
@@ -40,7 +40,7 @@ def test_three_tabs_and_each_shows_only_its_own(page):
 
 
 def test_no_word_of_the_old_version_is_left(page):
-    for t in ("general", "cloud", "advanced"):
+    for t in ("general", "faces", "cloud", "advanced"):
         page.tabs.choose(t)
         for word in ("sidecar", "metadata", "pictures root", "analyse", "sort"):
             assert word not in shown(page).lower(), (t, word)
@@ -150,7 +150,7 @@ def test_the_journal_says_its_size_and_shrinks_only_when_that_helps(page, monkey
 
 def test_every_tab_fits_a_small_window(page):
     w = page.win
-    for t in ("general", "cloud", "advanced"):
+    for t in ("general", "faces", "cloud", "advanced"):
         page.tabs.choose(t)
         for h in (800, 720):
             w.resize(1280, h)
@@ -164,7 +164,7 @@ def test_every_tab_fits_a_small_window(page):
 def test_the_chosen_segment_is_never_cut(page):
     """The chosen one is bold, so it needs more room than the others."""
     from PySide6.QtGui import QFont, QFontMetrics
-    for t in ("general", "cloud", "advanced"):
+    for t in ("general", "faces", "cloud", "advanced"):
         page.tabs.choose(t)
         QApplication.processEvents()
         for s in (page.tabs, page.look, page.engine, page.mode):

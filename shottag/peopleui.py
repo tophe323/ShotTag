@@ -4,11 +4,12 @@ everyone known, from every folder. Faces are found, compared and kept on this PC
 A name you give is staged for the photos it stands on; nothing is written before Apply changes."""
 from pathlib import Path
 from PySide6.QtCore import QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QComboBox, QCompleter, QDialog, QDialogButtonBox, QInputDialog, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMenu, QStyledItemDelegate, QVBoxLayout, QWidget)
 from . import faces as F, people, proposals as P, settings, shortcuts, theme
-from .photosui import Choice, Tree, button, fill_with, load_pixmap
+from .photosui import Choice, Tree, button, fill_with
+from .previews import load_pixmap
 from .review import OPEN, STATE, Board, Suggestions, when
 from .session import Folder
 from .shell import count
@@ -21,6 +22,9 @@ FACE = 76                                                               # a face
 ORDERS = (("best", "Best match first"), ("weakest", "Weakest match first"), ("folder", "In folder order"))
 
 
+CHECK = "\0check"                                                       # a row of Known faces that is no person
+
+
 def key_of(face):
     return face["path"], face["x"], face["y"], face["w"], face["h"]
 
@@ -29,7 +33,7 @@ def load_face(key):
     """The face cut out of its photo."""
     path, x, y, w, h = key
     im = people.crop(path, dict(x=x, y=y, w=w, h=h), 300, 1600).convert("RGB")
-    return QPixmap.fromImage(QImage(im.tobytes(), im.width, im.height, 3 * im.width, QImage.Format_RGB888).copy())
+    return QImage(im.tobytes(), im.width, im.height, 3 * im.width, QImage.Format_RGB888).copy()
 
 
 def boxed(path, side, boxes):
@@ -517,6 +521,7 @@ class KnownPage(FaceBoard):
         self.reject_button = button("", self.reject, "", "R: this face is not them, and is not suggested as them again")
         self.else_button = button("Someone else…", self.someone_else, "", "Gives this face its right name")
         self.ignore_button = button("Ignore this face", self.ignore, "", "I: for a face you do not want to name")
+        self.right_button = button("The name is right", self.right, "primary", "Takes it out of this list and keeps the name")
         self.how, self.facts = QLabel(), QLabel()
         self.how.setObjectName("plain")
         self.facts.setObjectName("hint")
@@ -531,49 +536,61 @@ class KnownPage(FaceBoard):
         middle = self.column(self.beside(self.head, self.order), self.about, self.grid, self.empty,
                              self.beside(*self.size_buttons(), None, self.rename_button, self.merge_button))
         self.arrange(left, middle, self.panel((self.name, self.facts, self.how),
-                                              ((self.reject_button,), (self.else_button,), (self.ignore_button,))))
+                                              ((self.right_button,), (self.reject_button,), (self.else_button,), (self.ignore_button,))))
 
     # --- the people, and the faces of the one chosen
     def reload(self):
-        self._counts = self.win.face_index().counts()
+        self._counts, self._odd = self.win.face_index().counts(), self.win.face_index().odd()
         self.show_people()
 
     def show_people(self):
         like = self.find.text().strip().casefold()
         names = [n for n in self._counts if like in n.casefold()]
-        if self.person not in names:
+        check = [Folder(CHECK, "Names to check", len(self._odd), tip="Faces that look nothing like the others with their name")] if self._odd and not like else []
+        if self.person not in names and not (check and self.person == CHECK):
             self.person = names[0] if names else None
-        self.people.fill([Folder(n, n, sum(self._counts[n])) for n in sorted(names, key=str.casefold)], self.person)
+        self.people.fill(check + [Folder(n, n, sum(self._counts[n])) for n in sorted(names, key=str.casefold)], self.person)
         self.left.setVisible(bool(self._counts))
         self.show_faces()
 
     def open(self, name):
-        if name in self._counts:
+        if name in self._counts or name == CHECK and self._odd:
             self.person = name
             self.people.fill(self.people.folders, name)
             self.show_faces()
 
     def show_faces(self):
-        found = self.win.face_index().faces_of(self.person) if self.person else []      # the ones you named, then the closest
-        if self.order.value() == "weakest":
+        check = self.person == CHECK
+        found = self._odd if check else self.win.face_index().faces_of(self.person) if self.person else []      # the ones you named, then the closest
+        if self.order.value() == "weakest" and not check:
             found = found[::-1]
         cur, at = self.current(), self.grid.currentRow()
         self.fill(found, next((f for f in found if cur and f["id"] == cur["id"]), None), at)
         sure, more = self._counts.get(self.person, (0, 0))
         self.head.say(f"{self.person} · {count(sure + more, 'photo')}" if self.person else "")
         self.about.setText("From every folder read so far." + (f" {count(more, 'photo')} not confirmed yet, shown with a percentage." if more else ""))
-        for w in (self.about, self.order, self.rename_button, self.merge_button, self.smaller, self.bigger):
+        if check:
+            self.head.say(f"Names to check · {count(len(found), 'face')}")
+            self.about.setText("These look nothing like the other faces with the same name: often an animal, a drawing or a wrong click. They are "
+                               "not used to find others. R takes the name off; the ones that are right stay named.")
+        for w in (self.about, self.smaller, self.bigger):
             w.setVisible(bool(self.person))
+        for w in (self.order, self.rename_button, self.merge_button):
+            w.setVisible(bool(self.person) and not check)
+        self.right_button.setVisible(check)
         self.empty.setText("No one has that name." if self._counts else
                            "Nobody is named yet. Open a folder and name a few faces: the people you know are listed here.")
-        self.reject_button.setText(f"Not {self.person}".replace("&", "&&"))
+        self.show_buttons()
+
+    def whose(self, face):
+        """In Names to check every face has its own."""
+        return face["name"] if self.person == CHECK else self.person
 
     def said(self, face):
-        return f"{self.person}, {self.text_of(face)}, {Path(face['path']).name}"
+        return f"{self.whose(face)}, {self.text_of(face)}, {Path(face['path']).name}"
 
-    @staticmethod
-    def text_of(face):
-        return "Named" if face["named"] else f"{int(round(face['score'] * 100))} %"
+    def text_of(self, face):
+        return face["name"] if self.person == CHECK else "Named" if face["named"] else f"{people.percent(face['score'])} %"
 
     def path_of(self, face):
         return face["path"]
@@ -588,25 +605,43 @@ class KnownPage(FaceBoard):
 
     def show_facts(self, face):
         self.facts.setText(self.facts_of(face["path"]))
-        self.how.setText(f"Named {self.person}." if face["named"] else f"Matches {self.person}, {self.text_of(face)}. Not confirmed yet.")
+        self.how.setText(f"Named {face['name']}, and looks nothing like the other faces of {face['name']}." if self.person == CHECK else
+                         f"Named {self.person}." if face["named"] else f"Matches {self.person}, {self.text_of(face)}. Not confirmed yet.")
 
     def show_buttons(self):
-        for b in (self.reject_button, self.else_button, self.ignore_button):
-            b.setEnabled(bool(self.selected()))
+        names = {self.whose(f) for f in self.selected()}
+        self.reject_button.setText((f"Not {next(iter(names))}" if len(names) == 1 else "Not them").replace("&", "&&"))
+        for b in (self.reject_button, self.else_button, self.ignore_button, self.right_button):
+            b.setEnabled(bool(names))
 
     # --- the answers
     def reject(self):
-        ids = [f["id"] for f in self.selected()]
-        if ids:
-            self.win.remember(f"not {self.person}", faces=True)
-            self.win.face_index().not_this_person(ids, self.person)
+        chosen = {}
+        for f in self.selected():
+            chosen.setdefault(self.whose(f), []).append(f["id"])
+        if chosen:
+            self.win.remember("not " + ", ".join(sorted(chosen)), faces=True)
+            for name, ids in chosen.items():
+                self.win.face_index().not_this_person(ids, name)
             self.win.faces_changed()
 
-    def someone_else(self):
+    def right(self):
+        """Names to check: these are right after all."""
         ids = [f["id"] for f in self.selected()]
-        name = self.ask_who("Who is this?", self.person) if ids else ""
+        if ids and self.person == CHECK:
+            self.win.remember("the checked name", faces=True)
+            self.win.face_index().check(ids)
+            self.reload()
+            self.win.mark_steps()
+
+    def someone_else(self):
+        chosen = self.selected()
+        names = {self.whose(f) for f in chosen}
+        name = self.ask_who("Who is this?", next(iter(names)) if len(names) == 1 else None) if chosen else ""
         if name:
-            self.win.name_faces(ids, name, not_them=self.person)
+            for was in names - {name}:
+                self.win.face_index().not_this_person([f["id"] for f in chosen if self.whose(f) == was], was)
+            self.win.name_faces([f["id"] for f in chosen], name)
 
     def ignore(self):
         ids = [f["id"] for f in self.selected()]
@@ -620,13 +655,13 @@ class KnownPage(FaceBoard):
         return name.strip() if yes else ""
 
     def rename(self):
-        name = self.ask_name(self.person) if self.person else ""
+        name = self.ask_name(self.person) if self.person and self.person != CHECK else ""
         if name and name != self.person:
             known = self.win.spelling(name)
             self._join(known if known in self._counts and known != self.person else name)
 
     def merge(self):
-        name = self.win.spelling(self.ask_who(f"Who is {self.person} really?", self.person)) if self.person else ""
+        name = self.win.spelling(self.ask_who(f"Who is {self.person} really?", self.person)) if self.person and self.person != CHECK else ""
         if name and name != self.person:
             self._join(name)
 
@@ -645,4 +680,4 @@ class KnownPage(FaceBoard):
                  (f" {count(n, 'photo')} in this folder still {'says' if n == 1 else 'say'} {old}: see Confirm matches." if n else ""))
 
     def answers(self):
-        return [self.reject_button, self.else_button, self.ignore_button]
+        return [self.right_button, self.reject_button, self.else_button, self.ignore_button]

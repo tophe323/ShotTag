@@ -11,6 +11,8 @@ CHOICES = {
     "album_language": ("fr", "en"),
     "faces_zoom": (100, 200, 400),
     "faces_order": ("folder", "best", "weakest"),
+    "face_chance": (50, 60, 70, 80, 90, 95),
+    "photo_sort": ("score", "name", "oldest", "newest"),
 }
 DEFAULTS = {
     "theme": "auto",         # "auto" follows Windows
@@ -21,7 +23,10 @@ DEFAULTS = {
     "last_folder": "",
     "faces_zoom": 100,       # the People page: how big its faces are, and their order
     "faces_order": "best",
+    "face_chance": 80,       # a face is suggested as someone from this chance on, in percent
     "photo_size": 1,         # the Photos page: small, medium or big photos
+    "photo_sort": "score",
+    "side_width": 280,       # how wide the photo on the right is, on every page
     # Sorting pictures: where albums go and how their folders are named (library.Layout as a dict)
     "pictures_root": "",
     "layout": {},

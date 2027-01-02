@@ -1,12 +1,21 @@
 """People: every face of the library, stored with its fingerprint in faces.sqlite (on this
-computer only). You name one face or one group of faces; every other face close enough to a
-named one becomes a proposal "this is Ana", grouped by person for review."""
+computer only). You name one face or one group of faces; every other face likely enough to be a
+named person becomes a proposal "this is Ana", grouped by person for review.
+
+How likely: a face is compared with what is typical of a person, never with one face alone, so that one wrong
+name does not bring more wrong ones. The faces you named and refused say how often such a likeness was right:
+that share is the percentage shown, and only faces at or above the limit chosen in Settings are proposed."""
 import os, sqlite3
 import numpy as np
 from pathlib import Path
 from . import faces as F, proposals as P, tools
 
 SAME_FACE = 0.6         # the same face of the same photo, read again after the file changed
+LIMIT = 0.8             # proposed from this chance on; Settings changes it
+ODD = 0.25              # a named face less like the typical face of its person than this is not used to find others
+NEARER = 0.05           # a face this much nearer to one you refused than to any named one is refused too
+CLOSEST = 5             # a face is compared with the five nearest faces of a person, and with the middle of them all
+CURVE = (35.0, -13.5)   # chance = 1 / (1 + exp(-(a * likeness + b))), before you named anyone
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS faces (
@@ -16,7 +25,62 @@ CREATE INDEX IF NOT EXISTS faces_path ON faces(path);
 CREATE TABLE IF NOT EXISTS done (path TEXT PRIMARY KEY, stamp TEXT, n INTEGER);
 CREATE TABLE IF NOT EXISTS not_person (face INTEGER, name TEXT, PRIMARY KEY (face, name));
 CREATE TABLE IF NOT EXISTS ignored (face INTEGER PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS checked (face INTEGER PRIMARY KEY);
 """
+
+
+def unit(v):
+    return v / max(float(np.linalg.norm(v)), 1e-9)
+
+
+def typical(embs):
+    """(middle, which of these faces are like it): the wrong names among a person's faces stay out. It starts from the
+    face with the most faces like it, and goes on from there. Never more than half of them are left out."""
+    some = embs[::max(1, len(embs) // 1500)]
+    alike = some @ some.T >= F.MATCH
+    middle, keep = unit(some[alike[alike.sum(1).argmax()]].mean(0)), np.ones(len(embs), bool)
+    for _ in range(6):
+        like = embs @ middle >= ODD
+        if like.sum() * 2 < len(embs):
+            return unit(embs.mean(0)), np.ones(len(embs), bool)
+        if (like == keep).all():
+            break
+        keep, middle = like, unit(embs[like].mean(0))
+    return middle, keep
+
+
+def likeness(faces, middle, refs):
+    """How much each face looks like a person: half the nearest named faces, half the middle of them all."""
+    sims = faces @ refs.T
+    if sims.shape[1] > CLOSEST:
+        sims = np.partition(sims, -CLOSEST, axis=1)[:, -CLOSEST:]
+    return (sims.mean(1) + faces @ middle) / 2
+
+
+def chance(s, curve):
+    return 1 / (1 + np.exp(-np.clip(curve[0] * np.asarray(s, float) + curve[1], -50, 50)))
+
+
+def fit(right, wrong):
+    """The curve from likeness to chance that fits the answers. A little of CURVE stays in, so that few answers, or
+    answers without a single mistake, do not give a silly one."""
+    at = np.arange(.05, .96, .05)
+    x = np.concatenate([right, wrong, at, at])
+    y = np.concatenate([np.ones(len(right)), np.zeros(len(wrong) + len(at)), np.ones(len(at))])
+    known = chance(at, CURVE)
+    weight = np.concatenate([np.ones(len(right) + len(wrong)), 4 * (1 - known), 4 * known])
+    a, b = CURVE
+    for _ in range(50):
+        p = chance(x, (a, b))
+        g, h = weight * (y - p), weight * p * (1 - p) + 1e-9
+        haa, hab, hbb = (h * x * x).sum(), (h * x).sum(), h.sum()
+        det = haa * hbb - hab * hab
+        da, db = (hbb * (g * x).sum() - hab * g.sum()) / det, (haa * g.sum() - hab * (g * x).sum()) / det
+        step = min(1.0, 10 / max(abs(da), 1e-9))
+        a, b = a + step * da, b + step * db
+        if abs(da) < 1e-6:
+            break
+    return (float(a), float(b)) if a > 1 and np.isfinite(a + b) else CURVE
 
 
 def stamp(path):
@@ -29,6 +93,10 @@ class FaceIndex:
         self.path = Path(path or tools.app_data() / "faces.sqlite")
         self.db = sqlite3.connect(self.path, isolation_level=None)
         self.db.executescript(SCHEMA)
+        self.limit, self._matches = LIMIT, None
+        if self.db.execute("PRAGMA user_version").fetchone()[0] < 1:    # before 0.8 no HEIC photo could be read: look again
+            self.db.execute("DELETE FROM done WHERE n=0 AND (path LIKE '%.heic' OR path LIKE '%.heif')")
+            self.db.execute("PRAGMA user_version=1")
 
     def close(self):
         self.db.close()
@@ -43,7 +111,7 @@ class FaceIndex:
         places = {str(a): str(b) for a, b in places.items() if str(a) != str(b)}
         self.db.execute("BEGIN")
         gone = [(p,) for p in places.values() if p not in places]
-        for table in ("not_person", "ignored"):
+        for table in ("not_person", "ignored", "checked"):
             self.db.executemany(f"DELETE FROM {table} WHERE face IN (SELECT id FROM faces WHERE path=?)", gone)
         for table in ("faces", "done"):
             self.db.executemany(f"DELETE FROM {table} WHERE path=?", gone)
@@ -105,7 +173,7 @@ class FaceIndex:
             st = stamp(it.path)
             before = self._answers_of(str(it.path))
             self.db.execute("BEGIN")
-            for table in ("not_person", "ignored"):         # numbers are used again: no answer may stay behind
+            for table in ("not_person", "ignored", "checked"):      # numbers are used again: no answer may stay behind
                 self.db.execute(f"DELETE FROM {table} WHERE face IN (SELECT id FROM faces WHERE path=?)", (str(it.path),))
             self.db.execute("DELETE FROM faces WHERE path=?", (str(it.path),))
             for (box, score, _k), e in zip(dets, embs):
@@ -121,6 +189,8 @@ class FaceIndex:
                     self.db.executemany("INSERT INTO not_person VALUES (?,?)", [(new, n) for n in known["no"]])
                     if known["ignored"] and not name:
                         self.db.execute("INSERT INTO ignored VALUES (?)", (new,))
+                    if known["checked"] and name == known["name"]:
+                        self.db.execute("INSERT INTO checked VALUES (?)", (new,))
                 added += 1
             self.db.execute("INSERT OR REPLACE INTO done VALUES (?,?,?)", (str(it.path), st, len(dets)))
             self.db.execute("COMMIT")
@@ -130,8 +200,8 @@ class FaceIndex:
 
     def _answers_of(self, path):
         """What you said about each face of a photo: its name, who it is not, whether it is ignored."""
-        no, ignored = self.rejected(), self.ignored()
-        return [dict(emb=np.frombuffer(e, np.float32), name=n, no=no.get(i, set()), ignored=i in ignored)
+        no, ignored, checked = self.rejected(), self.ignored(), self.checked()
+        return [dict(emb=np.frombuffer(e, np.float32), name=n, no=no.get(i, set()), ignored=i in ignored, checked=i in checked)
                 for i, e, n in self.db.execute("SELECT id, emb, name FROM faces WHERE path=?", (path,))]
 
     @staticmethod
@@ -149,6 +219,100 @@ class FaceIndex:
             return [], np.zeros((0, 512), np.float32)
         meta = [dict(id=r[0], path=r[1], x=r[2], y=r[3], w=r[4], h=r[5], score=r[6], name=r[8]) for r in rows]
         return meta, np.stack([np.frombuffer(r[7], np.float32) for r in rows])
+
+    # --- who each face looks like
+    def match(self):
+        """{face id: (name, chance, likeness)} of every face without a name that you did not ignore: who it looks like
+        most, people you said it is not left out. Worked out again only after something changed."""
+        return self._worked_out()[0]
+
+    def _worked_out(self):
+        now = self.db.total_changes, self.db.execute("PRAGMA data_version").fetchone()[0]
+        if not self._matches or self._matches[0] != now:
+            self._matches = (now, self._work_out())
+        return self._matches[1]
+
+    def _work_out(self):
+        meta, embs = self.all()
+        groups = {}
+        for i, m in enumerate(meta):
+            if m["name"]:
+                groups.setdefault(m["name"], []).append(i)
+        if not groups:
+            return {}, {}, CURVE
+        at, odd, people = {m["id"]: i for i, m in enumerate(meta)}, {}, {}
+        for name, rows in groups.items():
+            rows = np.array(rows)
+            middle, keep = typical(embs[rows])
+            people[name] = middle, embs[rows[keep]]
+            odd.update({meta[i]["id"]: float(embs[i] @ middle) for i in rows[~keep]})
+        refused = {}
+        for face, names in self.rejected().items():
+            for n in names:
+                if n in people and face in at:
+                    refused.setdefault(n, []).append(at[face])
+        ignored = self.ignored()
+        rest = np.array([i for i, m in enumerate(meta) if not m["name"] and m["id"] not in ignored], int)
+        names, best, second = self._best(embs[rest], people, {n: embs[r] for n, r in refused.items()},
+                                         {n: np.isin(rest, r) for n, r in refused.items()})
+        curve = self._learn(embs, groups, people, refused, [at[i] for i in ignored if i in at])
+        out = {meta[i]["id"]: (n, float(p), float(s)) for i, n, p, s in zip(rest, names, chance(best, curve), best) if n is not None}
+        return out, odd, curve
+
+    @staticmethod
+    def _best(faces, people, refused=None, never=None):
+        """(name, likeness, likeness of the next person) for each face. refused: {name: faces you said are not them}: a face
+        nearer to one of these than to any of theirs is not them either. never: {name: which faces it cannot be}."""
+        names, best, second = np.full(len(faces), None, object), np.full(len(faces), -1.0), np.full(len(faces), -1.0)
+        for n, (middle, refs) in people.items():
+            s = np.concatenate([likeness(faces[k:k + 4000], middle, refs) for k in range(0, len(faces), 4000)]) if len(faces) else np.zeros(0)
+            if refused and n in refused and len(faces):
+                near = np.flatnonzero((s > .15) & ~never[n])
+                s[never[n]] = -1
+                s[near[(faces[near] @ refused[n].T).max(1) > (faces[near] @ refs.T).max(1) + NEARER]] = -1
+            better = s > best
+            second = np.where(better, best, np.maximum(second, s))
+            names[better], best = n, np.maximum(best, s)
+        return names, best, second
+
+    def _learn(self, embs, groups, people, refused, ignored):
+        """The curve of chances from your own answers: each named face against the other faces of its person, as if it
+        had no name yet, then against everyone else; and the faces you refused or ignored."""
+        right, wrong, sample = [], [], []
+        for name, rows in groups.items():
+            middle, refs = people[name]
+            mine = [i for i in rows if embs[i] @ middle >= ODD] if len(rows) > 1 else list(rows)
+            for i in mine[::max(1, len(mine) // 60)]:
+                sample.append((i, name))
+                if len(refs) > 1:
+                    e = embs[i]
+                    sims = np.sort(refs @ e)[:-1][-CLOSEST:]                # the best one is the face itself
+                    right.append((sims.mean() + float(unit(refs.sum(0) - e) @ e)) / 2)
+        for n, rows in refused.items():
+            # one that your other refusals would have kept away is no mistake the match still makes
+            e, (middle, refs) = embs[rows], people[n]
+            others = e @ e.T
+            np.fill_diagonal(others, -1)
+            wrong.extend(likeness(e, middle, refs)[others.max(1) <= (e @ refs.T).max(1) + NEARER])
+        who, best, second = self._best(embs[[i for i, _n in sample]], people)
+        wrong.extend(s if n != name else t for (_i, name), n, s, t in zip(sample, who, best, second) if (s if n != name else t) > -1)
+        if ignored:
+            wrong.extend(self._best(embs[ignored[:500]], people)[1])
+        return fit(np.array(right, float), np.array(wrong, float))
+
+    def odd(self):
+        """The named faces that look nothing like the other faces of their person and that you did not check, least like
+        first: [face meta + named + score (their likeness)]. They are not used to find others."""
+        odd, checked = self._worked_out()[1], self.checked()
+        meta, _embs = self.all()
+        return sorted((dict(m, named=True, score=odd[m["id"]]) for m in meta if m["id"] in odd and m["id"] not in checked), key=lambda f: f["score"])
+
+    def checked(self):
+        """The odd faces you said are right."""
+        return {r[0] for r in self.db.execute("SELECT face FROM checked")}
+
+    def check(self, face_ids):
+        self.db.executemany("INSERT OR IGNORE INTO checked VALUES (?)", [(i,) for i in face_ids])
 
     def name(self, face_ids, name):
         self.db.executemany("UPDATE faces SET name=? WHERE id=?", [(name or None, i) for i in face_ids])
@@ -192,44 +356,29 @@ class FaceIndex:
     def faces_of(self, name):
         """Every face of a person: the ones named so, and the ones that would be proposed as them,
         best match first. [face meta + named (bool) + score]."""
-        meta, embs = self.all()
-        out = []
-        named = [i for i, m in enumerate(meta) if m["name"] == name]
-        if not named:
-            return out
-        others = [i for i, m in enumerate(meta) if m["name"] and m["name"] != name]
-        no, ignored = self.rejected(), self.ignored()
-        like = (embs @ embs[named].T).max(1)
-        rival = (embs @ embs[others].T).max(1) if others else np.full(len(meta), -1.0)
-        for i, m in enumerate(meta):
+        meta, _embs = self.all()
+        if not any(m["name"] == name for m in meta):
+            return []
+        like, out = self.match(), []
+        for m in meta:
+            who, p, _s = like.get(m["id"], (None, 0, 0))
             if m["name"] == name:
                 out.append(dict(m, named=True, score=1.0))
-            elif not m["name"] and m["id"] not in ignored and name not in no.get(m["id"], ()):
-                s = float(like[i])
-                if s >= F.MATCH and s >= rival[i]:
-                    out.append(dict(m, named=False, score=s))
+            elif who == name and p >= self.limit:
+                out.append(dict(m, named=False, score=p))
         out.sort(key=lambda f: (not f["named"], -f["score"]))
         return out
 
     def counts(self):
         """{name: (photos with a face named so, more photos with a face that looks like them)}: what faces_of lists."""
-        meta, embs = self.all()
-        sure, like = {}, {}
+        meta, _embs = self.all()
+        sure, like, found = {}, {}, self.match()
         for m in meta:
+            name, p, _s = found.get(m["id"], (None, 0, 0))
             if m["name"]:
                 sure.setdefault(m["name"], set()).add(m["path"])
-        named = [i for i, m in enumerate(meta) if m["name"]]
-        rest = [i for i, m in enumerate(meta) if not m["name"]]
-        if named and rest:
-            no, ignored = self.rejected(), self.ignored()
-            sims = embs[rest] @ embs[named].T
-            who = np.array([meta[i]["name"] for i in named])
-            for i, row, best in zip(rest, sims, sims.max(1)):
-                if best < F.MATCH or meta[i]["id"] in ignored:
-                    continue
-                for name in set(who[row >= best]):
-                    if name not in no.get(meta[i]["id"], ()):
-                        like.setdefault(name, set()).add(meta[i]["path"])
+            elif name and p >= self.limit:
+                like.setdefault(name, set()).add(m["path"])
         return {n: (len(s), len(like.get(n, set()) - s)) for n, s in sorted(sure.items())}
 
     def rename(self, old, new):
@@ -247,10 +396,11 @@ class FaceIndex:
         """Every answer you gave about faces, to take the last one back."""
         rows = lambda q: self.db.execute(q).fetchall()
         return (rows("SELECT id, name FROM faces WHERE name IS NOT NULL ORDER BY id"),
-                rows("SELECT face, name FROM not_person ORDER BY face, name"), rows("SELECT face FROM ignored ORDER BY face"))
+                rows("SELECT face, name FROM not_person ORDER BY face, name"), rows("SELECT face FROM ignored ORDER BY face"),
+                rows("SELECT face FROM checked ORDER BY face"))
 
     def put_back(self, answers):
-        names, no, ignored = answers
+        names, no, ignored, checked = answers
         self.db.execute("BEGIN")
         self.db.execute("UPDATE faces SET name=NULL WHERE name IS NOT NULL")
         self.db.executemany("UPDATE faces SET name=? WHERE id=?", [(n, i) for i, n in names])
@@ -258,6 +408,8 @@ class FaceIndex:
         self.db.executemany("INSERT INTO not_person VALUES (?,?)", no)
         self.db.execute("DELETE FROM ignored")
         self.db.executemany("INSERT INTO ignored VALUES (?)", ignored)
+        self.db.execute("DELETE FROM checked")
+        self.db.executemany("INSERT INTO checked VALUES (?)", checked)
         self.db.execute("COMMIT")
 
     def names(self):
@@ -272,14 +424,10 @@ class FaceIndex:
         idx = [i for i, m in enumerate(meta) if not m["name"]]
         mine = self.ignored()
         rows = [i for i in idx if meta[i]["id"] in mine]
-        out, proposed = set(rows), set()
-        named = [i for i, m in enumerate(meta) if m["name"]]
-        other = np.full(len(idx), -1.0)
-        if named and idx:
-            sims, no = embs[idx] @ embs[named].T, self.rejected()
-            other = sims.max(1)
-            proposed = {i for i, s, j in zip(idx, other, sims.argmax(1))
-                        if s >= F.MATCH and meta[named[j]]["name"] not in no.get(meta[i]["id"], ())}
+        out, found = set(rows), self.match()
+        whose = {i: found.get(meta[i]["id"], (None, 0, -1.0)) for i in idx}
+        proposed = {i for i, (name, p, _s) in whose.items() if name and p >= self.limit}
+        other = np.array([whose[i][2] for i in idx])
         if rows:
             like = (embs[idx] @ embs[rows].T).max(1)
             out |= {i for i, a, b in zip(idx, like, other) if a >= F.MATCH and a > b}
@@ -315,32 +463,21 @@ def _existing_name(item, r):
 
 def propose(index, items):
     """Region proposals for every face you named whose photo does not say so yet, and for every
-    unnamed face that matches a named one."""
-    meta, embs = index.all()
-    if not meta:
+    unnamed face likely enough to be someone you named."""
+    meta, _embs = index.all()
+    if not any(m["name"] for m in meta):
         return []
-    named = [i for i, m in enumerate(meta) if m["name"]]
-    if not named:
-        return []
-    ref = embs[named]
-    ref_names = [meta[i]["name"] for i in named]
     by_path = {str(i.path): i for i in items}
-    no, ignored = index.rejected(), index.ignored()
+    found, ignored = index.match(), index.ignored()
     out = []
-    for i, m in enumerate(meta):
+    for m in meta:
         name, score = m["name"], 1.0
         it = by_path.get(m["path"])
         if not it or m["id"] in ignored:        # a photo of another folder: its names were not read, so nothing may be written there
             continue
         if not name:
-            best = {}
-            for s, n in zip(ref @ embs[i], ref_names):
-                if n not in no.get(m["id"], ()):        # you said this face is not them
-                    best[n] = max(best.get(n, -1), float(s))
-            if not best:
-                continue
-            name, score = max(best.items(), key=lambda kv: kv[1])
-            if score < F.MATCH:
+            name, score, _s = found.get(m["id"], (None, 0, 0))
+            if not name or score < index.limit:
                 continue
         was = _existing_name(it, m) if m["name"] else None      # the photo says someone else for this very face
         was = was if was != name else None
@@ -348,7 +485,7 @@ def propose(index, items):
             continue
         region = F.to_stored(dict(name=name, x=m["x"], y=m["y"], w=m["w"], h=m["h"]), it.orientation)
         out.append(P.Proposal(m["path"], P.REGIONS, region, None, "face_other" if was else "face_named" if m["name"] else "face",
-                              dict(name=name, score=int(round(score * 100)), **({"was": was} if was else {})),
+                              dict(name=name, score=100 if m["name"] else percent(score), **({"was": was} if was else {})),
                               group=str(Path(m["path"]).parent), person=name, face=m["id"]))
     # one proposal per person per photo: the best face
     keep = {}
@@ -357,6 +494,11 @@ def propose(index, items):
         if k not in keep or p.why_args["score"] > keep[k].why_args["score"]:
             keep[k] = p
     return list(keep.values())
+
+
+def percent(p):
+    """A chance as it is shown. Only a name you gave yourself is 100 %."""
+    return min(int(p * 100), 99)
 
 
 def crop(path, m, size=96, side=800):

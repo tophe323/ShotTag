@@ -1,4 +1,4 @@
-"""Settings, in three tabs: General, Cloud AI, Advanced. A choice is kept as soon as it is made; only a key asks for a
+"""Settings, in four tabs: General, Faces, Cloud AI, Advanced. A choice is kept as soon as it is made; only a key asks for a
 button, because it is tried first. Keys are kept in Windows Credential Manager, never in settings.json."""
 import re
 import threading
@@ -7,12 +7,12 @@ from PySide6.QtCore import QSignalBlocker, Qt, QStandardPaths, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QScrollArea,
                                QStackedWidget, QVBoxLayout, QWidget)
-from . import ai, calendars, config, errors, keys, library, look, theme, writer
+from . import ai, calendars, config, errors, keys, library, look, settings, theme, writer
 from .folders import KEY_PAGES, NAMES, album_names, label, money
 from .shell import PathLabel, count
 from .widgets import Busy, Segments
 
-TABS = (("general", "General"), ("cloud", "Cloud AI"), ("advanced", "Advanced"))
+TABS = (("general", "General"), ("faces", "Faces"), ("cloud", "Cloud AI"), ("advanced", "Advanced"))
 PATTERNS = (("path", "Album folder"), ("one_day", "One day"), ("same_month", "Same month"), ("other_month", "Into the next month"),
             ("other_year", "Into the next year"))
 WORTH = 10_000_000          # a journal is made smaller when that frees at least so many bytes
@@ -85,7 +85,7 @@ class SettingsPage(QWidget):
         self.tabs.set_texts([t for _k, t in TABS])
         lay.addWidget(self.tabs)
         self.stack = QStackedWidget()
-        for make in (self._general, self._cloud, self._advanced):
+        for make in (self._general, self._faces, self._cloud, self._advanced):
             self.stack.addWidget(self._scrolling(make()))
         self.tabs.changed.connect(self.open_tab)
         lay.addWidget(self.stack, 1)
@@ -180,6 +180,19 @@ class SettingsPage(QWidget):
                                     "Integrate calendar. Several calendars: put a space between them. It is only read, and your events stay on this PC."),
                          self._card([("Screenshots go to", self.shots), ("Memes go to", self.memes)],
                                     "Folders that are not in your library. You still approve every move."))
+
+    def _faces(self):
+        """From which chance on someone is suggested, and how faces are compared."""
+        self.sure = Segments(settings.CHOICES["face_chance"], self.win.settings["face_chance"])
+        self.sure.set_texts([f"{n} %" for n in settings.CHOICES["face_chance"]])
+        self.sure.changed.connect(self.win.set_face_chance)
+        return self._tab(self._card([("Suggest someone from", self.sure)],
+                                    "The chance that a face is the person suggested. Lower finds more faces and makes more mistakes."),
+                         self._card([("", label("The percentage comes from your own answers: how often a face this much alike was right, among the ones you "
+                                                "named and refused. It gets better as you answer.")),
+                                     ("", label("A named face that looks nothing like the others of that person, such as a cat, is not used to find more. People > Known "
+                                                "faces > Names to check lists them, so that you can take the name off.")),
+                                     ("", label("Faces are found, compared and kept on this PC. They are never sent to an AI.", "hint"))]))
 
     def _cloud(self):
         self.engine = Segments(("claude", "gemini", "local"), self.win.settings["score_ai"])

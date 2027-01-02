@@ -1,5 +1,5 @@
 # Every Python package of the build, with its checksum (Windows, Python 3.12): what requirements.txt
-# installed for 0.4.0, less what 0.7.0 no longer needs. Used on GitHub: pip install --require-hashes --no-deps -r requirements.lock
+# installed for 0.4.0, less what 0.7.0 no longer needs, and pillow_heif since 0.8.0. Used on GitHub: pip install --require-hashes --no-deps -r requirements.lock
 altgraph==0.17.5 \
     --hash=sha256:f3a22400bce1b0c701683820ac4f3b159cd301acab067c51c653e06961600597
 annotated-types==0.8.0 \
@@ -66,6 +66,8 @@ pillow==13.0.0 \
     --hash=sha256:567f20f1c75897d7663830da6ea8af719e03d712b1d9ee7f813319f9ece42e5a \
     --hash=sha256:73ee25cf8cf8b75d5a5aeed7cb6588f5e5dbfbb0fde51707b630bbb23897645c \
     --hash=sha256:ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b
+pillow_heif==1.9.0 \
+    --hash=sha256:a5386db4c006163f8b8b1196de9ff0ee7665745cd2c4e195ae23b5b003513f5d
 pluggy==1.7.0 \
     --hash=sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec
 protobuf==7.36.2 \

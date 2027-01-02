@@ -39,6 +39,8 @@ and prints `CHECK PASSED` or `CHECK FAILED`.
 | `test_session.py`, `test_virtual_folders.py`, `test_sort_flow.py` | The virtual folders, staging, the preview, Apply, and undo back to the same bytes. |
 | `test_album_names.py` | The calendar read, matched and never sent, its address never repeated in an error; names in French, and older English ones kept until then. |
 | `test_copies.py` | Copies with other names and details found by picture data, few files read whole; the richer one kept; a marked or last copy never suggested. |
+| `test_face_chance.py` | One wrong name does not bring more; a refusal keeps look-alikes away; the percentage is a real chance; the limit decides what is suggested and no face is lost. Invented faces. |
+| `test_pictures_and_films.py` | HEIC photos and videos made for the test: read upright and off the window's thread, five pictures in order, a file let go before it is written, a turned HEIC photo written and undone byte for byte, playing, the order of the photos, the width of the card. |
 | `test_details_page.py`, `test_people_page.py`, `test_search_page.py`, `test_journal_page.py`, `test_settings_page.py` | Each page, with its size at 1280 px. |
 | `test_shortcuts.py` | Every key on every page: each does what the table says, and none but `Delete`, on Photos and Search, reaches the bin. |
 | `test_tags_search.py` | Keywords go next to yours; what 0.6 left in the search index is still found, by both versions. |

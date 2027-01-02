@@ -32,6 +32,8 @@ flowchart LR
 | `review.py` | One pattern for suggestions answered one by one. Dates and places use it as it is. |
 | `peopleui.py` | Name new faces, Confirm matches, Known faces. |
 | `searchui.py`, `journalui.py`, `settingsui.py` | Search, Journal, Settings. |
+| `previews.py` | The small pictures: HEIC photos read beside the window, five pictures taken out of each video and kept on this PC. Lets go of every file while changes are applied or undone. |
+| `playing.py` | The video player of the full screen view. |
 | `shortcuts.py` | Every key of every page, in one table. |
 | `theme.py` | The only place for a colour: the ORB look, light and dark. |
 | `widgets.py` | Small parts drawn by ShotTag: icons, segments, score bars, and `Busy`, the mask with the progress box. |
@@ -48,7 +50,7 @@ flowchart LR
 | `album.py` | Which folders make one album, and what its other photos say about a missing place or time. |
 | `geocode.py`, `places.py` | Towns and positions, offline, and the position proposals. |
 | `takeout.py` | Google Takeout's JSON files. |
-| `faces.py`, `people.py` | Face detection and fingerprints with ONNX Runtime, the face index, groups, names, faces ignored. On this computer only. |
+| `faces.py`, `people.py` | Face detection and fingerprints with ONNX Runtime, the face index, groups, names, faces ignored. A face is compared with what is typical of a person; named faces far from it are left out, and your answers turn the likeness into a chance. On this computer only. |
 | `suggest.py` | Screenshots, received pictures, blur, exposure, near-copies: measured on this computer. |
 | `copies.py` | The same picture data under two names, and which copy to keep. Likely copies are found first by size, fingerprint and a few parts of a video, so that few files are read whole. |
 | `calendars.py` | Your calendar, read from its private address, to name an album after an event. Its events are never sent, and its address is never logged. |
@@ -76,7 +78,8 @@ flowchart LR
 
 The data folder, `%LOCALAPPDATA%\ShotTag` unless you chose another, holds `settings.json`, `journal.sqlite`, `faces.sqlite`,
 `workspace.sqlite`, `answers.sqlite` and `index.sqlite`. No copies of photos. The face fingerprints stay there and are never
-sent anywhere. The files of 0.6.2 are read as they are, and what 0.7 does not use in them is left in place.
+sent anywhere. The pictures of videos are in `%LOCALAPPDATA%\ShotTag\previews`
+and are made again when missing. The files of 0.6.2 are read as they are, and what 0.7 does not use in them is left in place.
 
 ## Where values go
 

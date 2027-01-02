@@ -3,17 +3,19 @@ one photo with what is known of it on the right. Review junk and the Recycle Bin
 
 Nothing here writes, moves or deletes. What you accept is kept as proposals (WORDS, ABOUT, SCORE, ROLES, FAVOURITE) and as
 choices in the session, until Apply changes."""
+import re
 from pathlib import Path
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QImageReader, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QInputDialog,
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea,
                                QSizePolicy, QStyledItemDelegate, QStyle, QVBoxLayout, QWidget)
 from . import config, proposals as P, score, shortcuts, theme
+from .previews import Loader, load_pixmap, read_image
 from .shell import count
 from .theme import c
 from .ui import result_text, why_text
-from .widgets import Flow, MarkTile, Picture, ScoreView, Segments, ZoomPicture, draw_icon, font, rounded
+from .widgets import Flow, Grip, MarkTile, Picture, ScoreView, Segments, ZoomPicture, draw_icon, font, rounded
 
 FIELDS = {P.WORDS, P.ABOUT, P.SCORE, P.ROLES, P.FAVOURITE}
 MARKS = {"Favourite": "F", "Wallpaper": "W", "Cover": "C"}      # the marks shown; older ones stay in the files
@@ -22,6 +24,7 @@ SIZES = (112, 150, 228)                         # how wide a photo is in the gri
 ROW = 84                                        # a line of Review junk
 FILTERS = (("all", "All"), ("review", "To check"), ("Favourite", "Favourites"), ("Wallpaper", "Wallpapers"), ("Cover", "Covers"),
            ("top5", "Best 5"), ("top10", "Best 10"))
+SORTS = (("score", "Best score first"), ("name", "By file name"), ("oldest", "Oldest first"), ("newest", "Newest first"))
 JUNK = (("all", "All"), ("copy", "Copies"), ("blurry", "Blurry"), ("same", "Alike"), ("receipt", "Receipts"))
 EMPTY = {
     "small": "Nothing here: every file is in an album.",
@@ -32,29 +35,39 @@ EMPTY = {
 }
 
 
-def load_pixmap(path, side):
-    """A photo at most side pixels wide or high, upright; an empty one when it cannot be read."""
-    reader = QImageReader(str(path))
-    reader.setAutoTransform(True)
-    size = reader.size()
-    if size.isValid() and max(size.width(), size.height()) > side:
-        reader.setScaledSize(size.scaled(side, side, Qt.KeepAspectRatio))
-    img = reader.read()
-    if img.isNull():                            # HEIC and others Qt does not read
-        try:
-            from . import faces
-            im = faces.load_image(path, side)
-            img = QImage(im.tobytes(), im.width, im.height, 3 * im.width, QImage.Format_RGB888).copy()
-        except Exception:
-            return QPixmap()
-    return QPixmap.fromImage(img)
-
-
 def fill_with(p, area, pix):
     """The middle of the photo, over the whole area."""
     if pix is not None and not pix.isNull():
         s = area.size().scaled(pix.width(), pix.height(), Qt.KeepAspectRatio)
         p.drawPixmap(area, pix, QRectF((pix.width() - s.width()) / 2, (pix.height() - s.height()) / 2, s.width(), s.height()))
+
+
+def draw_file(p, area, video, films, path, thumb):
+    """The middle of a photo, or of a video's picture of the moment with a play sign. thumb() gives the photo."""
+    if not video:
+        fill_with(p, area, thumb(path))
+        return
+    pix = films.get(path)
+    fill_with(p, area, pix)
+    if pix is None or pix.isNull():
+        draw_icon(p, "video", QRectF(area.center().x() - 14, area.center().y() - 14, 28, 28), c("hint"))
+        return
+    back = QColor(Qt.black)
+    back.setAlphaF(.55)
+    spot = QRectF(area.x() + 7, area.y() + 7, 22, 22)
+    rounded(p, spot, 11, back)
+    draw_icon(p, "video", spot.adjusted(5, 5, -5, -5), QColor(Qt.white).name())
+
+
+def film_on(page, picture, path):
+    """Shows the video's picture of the moment in the card, as long as it is the one on show."""
+    picture.show_film(page.win.films.get(path, big=True))
+
+
+def side_height(room, wide, least, rest):
+    """How high the photo of the card on the right is: it grows with the card, and gives way on a low window. rest: what
+    the card needs below it at its usual width; wider, its texts take fewer lines."""
+    return int(min(max(room - max(rest - (wide - Grip.LEAST), 300), least), (wide - 24) * .78))
 
 
 class PhotoDelegate(QStyledItemDelegate):
@@ -77,10 +90,7 @@ class PhotoDelegate(QStyledItemDelegate):
 
     def picture(self, p, area, page, path):
         p.fillRect(area, QColor(c("track")))
-        if page.is_video(path):
-            draw_icon(p, "video", QRectF(area.center().x() - 14, area.center().y() - 14, 28, 28), c("hint"))
-        else:
-            fill_with(p, area, page.thumbnail(path))
+        draw_file(p, area, page.is_video(path), page.win.films, path, page.thumbnail)
 
     def chosen(self, p, r, page, path):
         if path in page.selected():
@@ -316,7 +326,8 @@ FULL = ("expand", "Full screen (Space)")
 
 
 class Large(QDialog):
-    """One photo over the whole screen. Space, Escape or the cross closes, the arrows go on to the next."""
+    """One photo over the whole screen, or a video that plays. Escape or the cross closes, the arrows go on to the next.
+    Space closes a photo, and pauses a video."""
 
     def __init__(self, page):
         super().__init__(page.window())
@@ -329,8 +340,9 @@ class Large(QDialog):
         self.picture = ZoomPicture(200, ("close", "Close (Esc)", self.close))
         self.picture.corner.setFocusPolicy(Qt.NoFocus)          # else it takes the arrows
         self.picture.corner.setAutoDefault(False)
-        self.hint = QLabel("Scroll to zoom, drag to move. Arrows: next photo. Space or Esc: close.")
+        self.hint, self.film, self._lay = QLabel(), None, lay       # the player is made for the first video
         self.hint.setObjectName("hint")
+        self.picture.play.setFocusPolicy(Qt.NoFocus)
         lay.addWidget(self.picture, 1)
         lay.addWidget(self.hint)
         self.setGeometry(page.window().geometry())      # the screen the app is on
@@ -345,6 +357,20 @@ class Large(QDialog):
         path = page.path_of(one) if hasattr(page, "path_of") else one       # the review pages draw the face's box too
         photo = getattr(page, "picture_at", None) or (lambda side: load_pixmap(path, side))
         self.setWindowTitle(Path(path).name)
+        self.video = page.is_video(path)
+        self.picture.setVisible(not self.video)
+        if self.film:
+            self.film.stop()
+            self.film.setVisible(self.video)
+        self.hint.setText("Space: pause or go on. Arrows: next one. Esc: close." if self.video else
+                          "Scroll to zoom, drag to move. Arrows: next photo. Space or Esc: close.")
+        if self.video:
+            if self.film is None:
+                from .playing import Film
+                self.film = Film()
+                self._lay.insertWidget(0, self.film, 1)
+            self.film.play(path)
+            return
         self.picture.show_picture(photo(1600), Path(path).name, lambda: photo(6000))
 
     def keyPressEvent(self, ev):
@@ -353,9 +379,20 @@ class Large(QDialog):
             self.page.step(step)
             self.show_it()
         elif ev.key() == Qt.Key_Space:
-            self.close()
+            self.film.toggle() if self.video else self.close()
         else:
             super().keyPressEvent(ev)
+
+
+    def done(self, r):
+        if self.film:
+            self.film.stop()                            # the file is free again
+        super().done(r)
+
+    def closeEvent(self, ev):
+        if self.film:
+            self.film.stop()
+        super().closeEvent(ev)
 
 
 def button(text, fn, name="", tip=""):
@@ -373,7 +410,7 @@ class PhotosPage(QWidget):
         self.win, self.fields = win, FIELDS
         self._items, self._props = {}, {}               # {path: item}, {path: its proposals of this page}
         self._offered, self._ideas = {}, {}             # {path: keywords proposed}, {path: marks suggested}
-        self._thumbs, self._wanted = {}, []
+        self.thumbs = Loader(lambda path: read_image(path, 320), 4000)
         self._album, self._order, self._selected = {}, [], set()
         self._remembered, self._shown_path = {}, None
         self.folder, self.size = None, min(max(win.settings.get("photo_size", 1), 0), len(SIZES) - 1)
@@ -385,10 +422,11 @@ class PhotosPage(QWidget):
         lay.addWidget(self.tree)
         lay.addWidget(self._middle(), 1)
         lay.addWidget(self._panel())
-        self._timer = QTimer(self)
-        self._timer.setInterval(0)
-        self._timer.timeout.connect(self._load_one)
+        self.grip = Grip(self.panel, self, win.settings, self._side_changed)
+        self.thumbs.ready.connect(self.grid.viewport().update)
+        win.films.beat.connect(self._beat)
         self.filter.changed.connect(self._new_view)
+        self.sort.changed.connect(self._sorted)
         self.kinds.changed.connect(self._new_view)
         self.grid.itemSelectionChanged.connect(self._selection_changed)
         self.grid.currentItemChanged.connect(lambda *_: self.show_photo())
@@ -432,6 +470,9 @@ class PhotosPage(QWidget):
         self.empty.setAlignment(Qt.AlignLeft | Qt.AlignTop)
         self.filter = Choice(FILTERS)
         self.filter.setAccessibleName("Show")
+        self.sort = Choice(SORTS)
+        self.sort.setAccessibleName("Order")
+        self.sort.choose(self.win.settings["photo_sort"])
         self.smaller = button("−", lambda: self.resize_photos(-1), "", "Smaller photos")
         self.bigger = button("+", lambda: self.resize_photos(1), "", "Bigger photos")
         self.accept_shown = button("", self.approve_shown, "", "Accepts the scores, descriptions and keywords of every photo shown")
@@ -444,7 +485,12 @@ class PhotosPage(QWidget):
             bar.addWidget(x)
         bar.addStretch(1)
         bar.addWidget(self.accept_shown)
-        for x in (self.head, self.about, self.actions, self.kinds):
+        top = QHBoxLayout()
+        top.setSpacing(8)
+        top.addWidget(self.head, 1)
+        top.addWidget(self.sort)
+        lay.addLayout(top)
+        for x in (self.about, self.actions, self.kinds):
             lay.addWidget(x)
         lay.addWidget(self.grid, 1)
         lay.addWidget(self.empty, 1)
@@ -455,7 +501,6 @@ class PhotosPage(QWidget):
         """One photo: what is known of it, its marks, and where it goes."""
         self.panel = QFrame()
         self.panel.setObjectName("card")
-        self.panel.setFixedWidth(280)
         outer = QVBoxLayout(self.panel)
         outer.setContentsMargins(12, 12, 12, 12)
         outer.setSpacing(8)
@@ -531,9 +576,24 @@ class PhotosPage(QWidget):
         return self.panel
 
     def resizeEvent(self, ev):
-        """The photo gives way on a low window."""
         super().resizeEvent(ev)
-        self.picture.setFixedHeight(min(max(self.height() - 490, 110), 190))
+        self.grip.fit()
+        self._side()
+
+    def _side(self):
+        self.picture.setFixedHeight(side_height(self.height(), self.panel.width(), 110, 490))
+
+    def _side_changed(self):
+        self.win.save_settings()
+        self._shown_path = None                         # read again, sharp enough for its new size
+        self.show_photo()
+
+    def _beat(self):
+        """The videos on screen go on to their next picture."""
+        if self.isVisible():
+            self.grid.viewport().update()
+            if self._shown_path in self._items and self.is_video(self._shown_path):
+                film_on(self, self.picture, self._shown_path)
 
     # --- which folder, which photos
     def open(self, key):
@@ -628,7 +688,7 @@ class PhotosPage(QWidget):
         return sorted((p for p in mine if self.score_of(p)), key=lambda p: (-self.score_of(p)["score"], p))[:n]
 
     def shown(self, which=None):
-        """The files of the folder on show, in order: the best first, videos last."""
+        """The files of the folder on show, in the order chosen. Best score first: videos last, they have no score."""
         if self.folder == "junk":
             kind, finds = self.kinds.value(), self.session.finds
             order = [k for k, _t in JUNK]
@@ -636,11 +696,28 @@ class PhotosPage(QWidget):
                           key=lambda p: (order.index(finds[p].kind), finds[p].best or "", p))
         which = which or self.filter.value()
         if which in ("top5", "top10"):
-            return self.top_paths(int(which[3:]))
-        paths = sorted(self._album_paths(), key=lambda p: (self.is_video(p), -(self.score_of(p) or {"score": -1})["score"], p))
+            best = self.top_paths(int(which[3:]))
+            return best if self.sort.value() == "score" else self.in_order(best)
+        paths = self.in_order(self._album_paths())
         if which in MARKS:
             return [p for p in paths if which in self.marks(p)]
         return [p for p in paths if self.state(p) in ("pending", "failed")] if which == "review" else paths
+
+    def in_order(self, paths):
+        how = self.sort.value()
+        if how == "score":
+            return sorted(paths, key=lambda p: (self.is_video(p), -(self.score_of(p) or {"score": -1})["score"], p))
+        names = sorted(paths, key=lambda p: ([(0, int(x), "") if x.isdigit() else (1, 0, x) for x in re.split(r"([0-9]+)", Path(p).name.casefold()) if x], p))
+        if how == "name":
+            return names
+        date = lambda p: self._items[p].date or ""
+        dated = sorted((p for p in names if date(p)), key=date, reverse=how == "newest")
+        return dated + [p for p in names if not date(p)]                # no date: last, whichever way
+
+    def _sorted(self, how):
+        self.win.settings["photo_sort"] = how
+        self.win.save_settings()
+        self._new_view()
 
     # --- choosing
     def selected(self):
@@ -860,7 +937,7 @@ class PhotosPage(QWidget):
             subprocess.Popen(["explorer", "/select,", self._targets()[0]])
 
     def large(self):
-        if self.current() and not self.is_video(self.current()):
+        if self.current():
             self.viewer = Large(self)
             self.viewer.open()
 
@@ -1003,7 +1080,7 @@ class PhotosPage(QWidget):
     def forget(self):
         """Another folder is read: nothing known here applies any more."""
         self._offered, self._ideas = {}, {}
-        self._thumbs, self._wanted = {}, []
+        self.thumbs.forget()
 
     def suggest(self, path, role):
         self._ideas.setdefault(path, set()).add(role)
@@ -1222,21 +1299,7 @@ class PhotosPage(QWidget):
 
     def thumbnail(self, path):
         """The small picture, or None while it loads."""
-        if path not in self._thumbs:
-            if path not in self._wanted:
-                self._wanted.append(path)
-            if not self._timer.isActive():
-                self._timer.start()
-            return None
-        return self._thumbs[path]
-
-    def _load_one(self):
-        if not self._wanted:
-            self._timer.stop()
-            return
-        path = self._wanted.pop()                       # the last ones asked for are the ones on screen
-        self._thumbs[path] = load_pixmap(path, 320)
-        self.grid.viewport().update()
+        return self.thumbs.get(path)
 
     def _facts(self, it):
         """When and where, in a few words."""
@@ -1254,8 +1317,10 @@ class PhotosPage(QWidget):
         it, junk = self._items[path], self.folder == "junk"
         if path != self._shown_path:
             self._shown_path = path
-            self.picture.show_picture(QPixmap() if self.is_video(path) else load_pixmap(path, 700),
-                                      "Video: no preview" if self.is_video(path) else "This photo cannot be shown.")
+            if self.is_video(path):
+                film_on(self, self.picture, path)
+            else:
+                self.picture.show_picture(load_pixmap(path, max(700, self.panel.width() * 2)), "This photo cannot be shown.")
             self.picture.setToolTip(path)
             self.name.say(it.path.name, path)
             self.facts.setText(self._facts(it))

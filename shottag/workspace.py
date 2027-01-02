@@ -84,6 +84,9 @@ class Workspace:
     def _open(self):
         self.db = sqlite3.connect(self.path, isolation_level=None)
         self.db.executescript(SCHEMA)
+        if self.db.execute("PRAGMA user_version").fetchone()[0] < 1:    # before 0.8 no HEIC photo could be read: look again
+            self.db.execute("DELETE FROM qualities WHERE value='null' AND (path LIKE '%.heic' OR path LIKE '%.heif')")
+            self.db.execute("PRAGMA user_version=1")
         have = {r[1] for r in self.db.execute("PRAGMA table_info(folders)")}
         for name, kind in ADDED.items():
             if name not in have:

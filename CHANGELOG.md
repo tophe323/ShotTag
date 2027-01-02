@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.0
+
+- The card on the right can be made wider: drag its left edge, and the photo grows with it. Every page keeps the width.
+- Photos can be put in order by score, by file name, oldest first or newest first.
+- HEIC photos show, in the grid and large. They now also count for faces, blur, near copies and Cloud AI, which could not
+  read them before.
+- A video shows five pictures taken from start to end, one after the other. It plays with Space, with pause, sound and a
+  bar to move along.
+- Someone is suggested from a chance of 80 %, and Settings, Faces changes that. The percentage is now worked out from the
+  faces you named and refused. Before, it was how much two faces looked alike.
+- A wrong name no longer brings more wrong ones. A face is compared with what is typical of a person, and not with each
+  face that carries the name: one cat named by mistake used to bring the other cats. A face close to one you refused is
+  not suggested either.
+- People, Known faces, "Names to check" lists named faces that look nothing like the others of that person. Nothing
+  changes until you say so.
+
 ## 0.7.2
 
 - Identical files are found: the same photo or video under another name, whatever its details say. Review junk shows

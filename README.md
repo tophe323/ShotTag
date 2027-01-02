@@ -41,6 +41,9 @@ There is one way through it:
   already named without typing the name again, or be ignored for good (and brought back). Look through the
   proposals as a list or as thumbnails (100, 200 or 400 %), best or weakest match first, and zoom into a photo
   with the mouse wheel. "Known faces" shows every face taken for a person, to correct the wrong ones.
+  Someone is suggested from a chance of 80 %, or another limit you choose in Settings. The percentage comes from your own
+  answers: how often a face that much alike was right, among the faces you named and refused. "Names to check" lists
+  named faces that look nothing like the others, such as a cat named by mistake. They are not used to find more.
   The face model scores 99.5% on the standard LFW test at the setting ShotTag uses.
 - **Google Takeout**: if the folder is a Takeout export, the JSON file beside each photo gives
   people, date and position. Its favourites show as suggestions on the Photos page.
@@ -92,6 +95,11 @@ Review junk and the Recycle Bin are all there, and nothing moves before Apply.
   (your computer or Cloud AI). You keep each photo or put it in the Recycle Bin.
 - **Marks**: Favourite, Wallpaper and Cover (one per album), written as `shottag:Role`. Favourite also gives five
   stars. The marks Print, Share and Private of older versions stay in the files.
+
+- **Order**: by score, by file name, oldest or newest first.
+- **Videos** show five pictures from start to end, one after the other, and play with `Space` or the button on them. The
+  small pictures are kept in `%LOCALAPPDATA%\ShotTag\previews`, at most 400 MB. HEIC photos show like the others.
+- **A bigger photo**: drag the left edge of the card on the right. Every page keeps that width.
 
 The keys are the same everywhere: `A` yes, `R` no, `F` `W` `C` marks, `M` move, `N` next, `Space` large, `Ctrl+Z` take
 back. Only `Delete` puts a photo in the Recycle Bin, and it waits for Apply like the rest.

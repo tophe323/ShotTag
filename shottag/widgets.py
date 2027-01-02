@@ -331,8 +331,77 @@ class CornerButton(QPushButton):
         draw_icon(p, self.picture, QRectF(8, 8, 16, 16), QColor(Qt.white).name())
 
 
+class Grip(QWidget):
+    """The left edge of a card on the right: dragging it makes the card wider or narrower, and its photo with it. The
+    width is the same on every page and is kept."""
+    LEAST, WIDE = 280, 11
+
+    def __init__(self, card, page, settings, save):
+        super().__init__(card)
+        self.card, self.page, self.settings, self.save, self._from = card, page, settings, save, None
+        page.grip = self
+        self.setCursor(Qt.SplitHCursor)
+        self.setFocusPolicy(Qt.TabFocus)
+        self.setAccessibleName("Width of the photo")
+        self.setToolTip("Drag to make the photo bigger. Double-click: as it was.")
+        self.fit()
+
+    def most(self):
+        """The list beside it keeps room for a few photos."""
+        return max(self.LEAST, min(int(self.page.width() * .62), self.page.width() - 470))
+
+    def fit(self):
+        """The width chosen, or what the window has room for."""
+        self.card.setFixedWidth(max(self.LEAST, min(self.settings["side_width"], self.most())))
+        self.place()
+        self.page._side()
+
+    def place(self):
+        self.setGeometry(0, 0, self.WIDE, self.card.height())
+        self.raise_()
+
+    def set_width(self, wide, done=True):
+        self.settings["side_width"] = max(self.LEAST, min(int(wide), self.most()))
+        self.fit()
+        if done:
+            self.save()
+
+    def mousePressEvent(self, ev):
+        if ev.button() == Qt.LeftButton:
+            self._from = ev.globalPosition().x(), self.card.width()
+
+    def mouseMoveEvent(self, ev):
+        if self._from:
+            self.set_width(self._from[1] + self._from[0] - ev.globalPosition().x(), done=False)
+
+    def mouseReleaseEvent(self, _ev):
+        if self._from:
+            self._from = None
+            self.save()
+
+    def mouseDoubleClickEvent(self, _ev):
+        self._from = None
+        self.set_width(self.LEAST)
+
+    def keyPressEvent(self, ev):
+        step = {Qt.Key_Left: 40, Qt.Key_Right: -40}.get(ev.key())
+        self.set_width(self.card.width() + step) if step else super().keyPressEvent(ev)
+
+    def enterEvent(self, _ev):
+        self.update()
+
+    def leaveEvent(self, _ev):
+        self.update()
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        on = self.underMouse() or self.hasFocus() or self._from
+        rounded(p, QRectF(4, self.height() / 2 - 22, 4, 44), 2, c("mark" if on else "track"))
+
+
 class Picture(QWidget):
-    """A whole photo on a quiet background, with round corners."""
+    """A whole photo on a quiet background, with round corners. On a video there is a button to play it."""
 
     def __init__(self, height, corner=None):
         """corner: (icon, name, what a click does), for a button on the photo."""
@@ -340,19 +409,32 @@ class Picture(QWidget):
         self.pixmap, self.text = QPixmap(), ""
         self.setFixedHeight(height)
         self.corner = CornerButton(self, *corner) if corner else None
+        self.play = CornerButton(self, "video", "Play (Space)", corner[2]) if corner else None
         if corner:
             self.corner.hide()
+            self.play.hide()
 
     def show_picture(self, pixmap, text=""):
         self.pixmap, self.text = pixmap, text
         if self.corner:
             self.corner.setVisible(not pixmap.isNull())
+            self.play.hide()
+        self.update()
+
+    def show_film(self, pixmap):
+        """A video: its picture of the moment, None while the first one is made."""
+        self.pixmap = pixmap if pixmap is not None else QPixmap()
+        self.text = "Reading the video…" if pixmap is None else "No preview of this video."
+        if self.corner:
+            self.corner.hide()
+            self.play.show()
         self.update()
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)
         if self.corner:
             self.corner.move(self.width() - CornerButton.SIDE - 8, 8)
+            self.play.move((self.width() - CornerButton.SIDE) // 2, (self.height() - CornerButton.SIDE) // 2)
 
     def paintEvent(self, _ev):
         p = QPainter(self)
@@ -388,6 +470,11 @@ class ZoomPicture(Picture):
         self.zoom, self.middle, self.sharp, self._drag = 1.0, (.5, .5), sharp, None
         self.unsetCursor()
         super().show_picture(pixmap, text)
+
+    def show_film(self, pixmap):
+        self.zoom, self.sharp, self._drag = 1.0, None, None
+        self.unsetCursor()
+        super().show_film(pixmap)
 
     def place(self):
         whole = super().place()

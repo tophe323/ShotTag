@@ -15,7 +15,7 @@ cd /d "%~dp0"
   --collect-all onnxruntime --collect-binaries nvidia --collect-data babel ^
   --icon "assets\shottag.ico" --add-data "assets\shottag.ico;assets" --add-data "LICENSE;." --add-data "THIRD_PARTY_NOTICES.md;." ^
   --exclude-module PySide6.QtWebEngineCore --exclude-module PySide6.QtQml --exclude-module PySide6.QtQuick ^
-  --exclude-module PySide6.Qt3DCore --exclude-module PySide6.QtMultimedia --exclude-module pytest ^
+  --exclude-module PySide6.Qt3DCore --exclude-module pytest --hidden-import PySide6.QtMultimediaWidgets --copy-metadata pillow_heif ^
   app.py || exit /b 1
 rem PyInstaller takes Microsoft's C++ runtime from wherever this computer has one, sometimes older than what ONNX
 rem Runtime was built with. Always use the one PySide6 brings: the same on every computer.

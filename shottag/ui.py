@@ -308,13 +308,14 @@ class MainWindow(QMainWindow):
         self.people_stale, self._new_faces = False, {}      # faces answered since the suggestions were made; the faces to name
         self._search_index = None
         from .photosui import PhotosPage
-        from .review import DetailsPage, Loader
+        from .previews import Films, Loader
+        from .review import DetailsPage
         from .peopleui import ConfirmPage, KnownPage, NamePage, load_face
         from .folders import FoldersPage, SetupPage
         from .journalui import JournalPage
         from .searchui import SearchPage
         from .settingsui import SettingsPage
-        self.face_pictures = Loader(load_face, 300)
+        self.face_pictures, self.films = Loader(load_face, 300), Films()
         self.pages = [DetailsPage(self, {P.DATE}), DetailsPage(self, {P.GPS, P.PLACE}), ConfirmPage(self, {P.PEOPLE, P.REGIONS}), PhotosPage(self)]
         self.folders_page, self.journal_page, self.settings_page = FoldersPage(self), JournalPage(self), SettingsPage(self)
         self.search_page, self.known_page, self.setup_page, self.name_page = SearchPage(self), KnownPage(self), SetupPage(self), NamePage(self)
@@ -753,6 +754,7 @@ class MainWindow(QMainWindow):
         if self._face_index is None:
             from . import people
             self._face_index = people.FaceIndex()
+            self._face_index.limit = self.settings["face_chance"] / 100
         return self._face_index
 
     def update_people(self, keep_undo=False, renamed=None):
@@ -773,6 +775,13 @@ class MainWindow(QMainWindow):
             new.append(p)
         self.people_stale = False
         self.set_proposals([p for p in self.proposals if p.field != P.REGIONS] + new, keep_undo)
+
+    def set_face_chance(self, percent):
+        """From which chance on a face is suggested as someone."""
+        self.settings["face_chance"] = percent
+        self.save_settings()
+        self.face_index().limit = percent / 100
+        self.people_stale = True                        # suggested again when a People page opens
 
     def faces_changed(self, renamed=None):
         """You said who someone is, or is not: the suggestions and the People pages follow."""
@@ -964,7 +973,8 @@ class MainWindow(QMainWindow):
         fresh = set(self.face_index().up_to_date([f.path for f in plan.files]))
         size_of = lambda path: next(((i.width, i.height) for i in self.items if str(i.path) == str(path)), (0, 0))
         try:
-            done = commit.apply(plan, self.journal(), self.et, self.root or "", say, prog.wasCanceled, size_of)
+            with self.films.rest():
+                done = commit.apply(plan, self.journal(), self.et, self.root or "", say, prog.wasCanceled, size_of)
         except Exception as e:              # a full disk, a lost drive: say so, never stay behind the mask
             log.exception("Apply stopped")
             prog.close()

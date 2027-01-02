@@ -9,8 +9,9 @@ from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPainterPath
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QWidget
 from . import shortcuts
-from .photosui import Elided, button, fill_with, load_pixmap
-from .review import Board, Loader
+from .photosui import Elided, button, draw_file
+from .previews import Loader, read_image
+from .review import Board
 from .scan import kind_of, parse_date
 from .shell import count, exist
 from .theme import c
@@ -36,7 +37,7 @@ class SearchPage(Board):
 
     def __init__(self, win):
         super().__init__(win)
-        self.query, self.pictures = "", Loader(lambda path: load_pixmap(path, 320), 400)
+        self.query, self.pictures = "", Loader(lambda path: read_image(path, 320), 400)
         self.pictures.ready.connect(self.grid.viewport().update)
         self.head.setObjectName("title")
         self.head.say("Search")
@@ -144,10 +145,7 @@ class SearchPage(Board):
         p.save()
         p.setClipPath(shape)
         p.fillRect(top, QColor(c("track")))
-        if self.is_video(row.path):
-            draw_icon(p, "video", QRectF(top.center().x() - 14, top.center().y() - 14, 28, 28), c("hint"))
-        else:
-            fill_with(p, top, self.pictures.get(row.path))
+        draw_file(p, top, self.is_video(row.path), self.win.films, row.path, self.pictures.get)
         p.restore()
         line, x = QRectF(r.x() + 9, top.bottom(), r.width() - 18, 28), r.x() + 9
         mine = self.mine(row)

@@ -204,7 +204,8 @@ class JournalPage(Board):
             box.setValue(n)
             QApplication.processEvents()
         try:
-            back = commit.undo(run, j, say, box.wasCanceled)
+            with self.win.films.rest():
+                back = commit.undo(run, j, say, box.wasCanceled)
         except Exception as e:                  # a full disk, a lost drive: what is back is back, the rest can still be undone
             log.exception("Undo stopped")
             box.close()

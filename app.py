@@ -30,6 +30,34 @@ def write_and_undo():
     return True
 
 
+def heic_and_video():
+    """A HEIC photo read back, and a moving picture taken apart by the video player: both made here."""
+    import tempfile, time
+    from pathlib import Path
+    from PIL import Image
+    from PySide6.QtWidgets import QApplication
+    from shottag import playing, previews
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        photo, film = Path(tmp) / "test.heic", Path(tmp) / "test.gif"
+        Image.new("RGB", (64, 48), (200, 120, 40)).save(photo)
+        if previews.read_image(photo, 64).width() != 64:
+            raise RuntimeError("HEIC photos cannot be read")
+        parts = [Image.new("RGB", (160, 120), c) for c in ("red", "lime", "blue", "yellow", "white")]
+        parts[0].save(film, save_all=True, append_images=parts[1:], duration=1000)
+        taker, got = previews.Taker(), []
+        taker.done.connect(lambda _path, shots: got.append(shots))
+        taker.take(film)
+        end = time.monotonic() + 15
+        while not got and time.monotonic() < end:
+            QApplication.processEvents()
+            time.sleep(.01)
+        seen = [s.pixelColor(80, 60).name() for s in (got or [[]])[0]]
+        if seen != ["#ff0000", "#00ff00", "#0000ff", "#ffff00", "#ffffff"]:
+            raise RuntimeError(f"videos cannot be read: {seen}")
+        playing.Film().stop()
+    return True
+
+
 def selftest(out):
     result = {}
     try:
@@ -50,6 +78,7 @@ def selftest(out):
         m = faces.FaceModel()
         result["face_providers"] = m.det.get_providers()
         result["gpu"] = m.gpu
+        result["heic_and_video"] = heic_and_video()
         result["written_and_undone"] = write_and_undo()
         result["ok"] = True
     except Exception as e:
